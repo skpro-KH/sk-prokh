@@ -21,11 +21,11 @@
   ],
   "must": false
  },
- "app": "10.6",
+ "app": "10.6.1",
  "page": "web/app-native.html",
  "notes": [
-  "📱 ទូរសព្ទមានរូបរាងដូច PC៖ ផ្ទៃប្រាសាទអង្គរ · របារជំហាន ①–⑥ · ម៉ឺនុយឧបករណ៍ (អូសឆ្វេង-ស្ដាំ)"
+  "📱 ទូរសព្ទ៖ អូសរលូនជាងមុន (PC មិនប្ដូរ)"
  ],
- "sig": "95I5pxTNa74GMNqYdOLXIcu7TV0073vNpei8RtEwOsD5w5ROyw+LXHuGCm6A4iEGcw8YQ5Ktx/yLq5vGgSYxzg==",
- "sha": "bc32c212314322f1c2d485cea67eb32b8c481f84ecf2b7e354645b070290e40b"
+ "sig": "oNk+yiwK/1ow9Em+yUZqX6NCV2ySmCFCV8J4bKWcBC2hNDOr0/AiV7jV4mMNLbEVDas00helD8a1edVtVhb4yA==",
+ "sha": "769d220815b3ac130bf46ca9bd4fc738b5327d8295f09c200a231455fb514559"
 }
