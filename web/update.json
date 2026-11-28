@@ -21,12 +21,11 @@
   ],
   "must": false
  },
- "app": "10.5",
+ "app": "10.6",
  "page": "web/app-native.html",
  "notes": [
-  "🧭 របារជំហាន ①–⑥ ច្បាស់ៗ (ទូរសព្ទ & PC)៖ ដាក់វីដេអូ → Sub ចិន → Copy→Gemini → Paste ខ្មែរ → បង្កើតសំឡេង → ទាញយក",
-  "🔊 មិនបាត់ពាក្យ៖ មិនកាត់ចុងពាក្យខ្មែរ + ពិនិត្យសំឡេងដែល Microsoft ផ្ញើមកមិនពេញ ហើយសុំម្ដងទៀត"
+  "📱 ទូរសព្ទមានរូបរាងដូច PC៖ ផ្ទៃប្រាសាទអង្គរ · របារជំហាន ①–⑥ · ម៉ឺនុយឧបករណ៍ (អូសឆ្វេង-ស្ដាំ)"
  ],
- "sig": "PUZH5PAR3EyEJTaGwoj3vBGTjQxOsWbmHrZuPye40WJWKmIZS5WZuJdpohSqR31Qa4Zpjhj11zaBj0JLLjwcGg==",
- "sha": "8b29f690093821e928a15ba56a5bbe24f71f7914a78a09386d8f236c77fa2bed"
+ "sig": "95I5pxTNa74GMNqYdOLXIcu7TV0073vNpei8RtEwOsD5w5ROyw+LXHuGCm6A4iEGcw8YQ5Ktx/yLq5vGgSYxzg==",
+ "sha": "bc32c212314322f1c2d485cea67eb32b8c481f84ecf2b7e354645b070290e40b"
 }
