@@ -21,11 +21,11 @@
   ],
   "must": false
  },
- "app": "10.6.1",
+ "app": "10.6.2",
  "page": "web/app-native.html",
  "notes": [
-  "📱 ទូរសព្ទ៖ អូសរលូនជាងមុន (PC មិនប្ដូរ)"
+  "📱 ជួសជុល៖ អូសឡើងចុះលើទូរសព្ទបានគ្រប់កន្លែង (រួមទាំងលើវីដេអូ)"
  ],
- "sig": "oNk+yiwK/1ow9Em+yUZqX6NCV2ySmCFCV8J4bKWcBC2hNDOr0/AiV7jV4mMNLbEVDas00helD8a1edVtVhb4yA==",
- "sha": "769d220815b3ac130bf46ca9bd4fc738b5327d8295f09c200a231455fb514559"
+ "sig": "g3vYn7+fuSu8tWE2ok3t8urfMAov8AGWCrynLbqBNbbCYGPEAe3mrZ4mrO6cOZZpIsM7jV5pSh05aATQ8ZgQ6w==",
+ "sha": "c667360bff297d422fdbc4486bd3c80c9bb52d4d38041bad1b20ebe9e25d8ec0"
 }

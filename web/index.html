@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.6.1';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.6.2';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -2533,11 +2533,16 @@ html.apkph *{-webkit-backdrop-filter:none!important;backdrop-filter:none!importa
 html.apkph #pcTools,html.apkph .player,html.apkph .ak-q,html.apkph #akDock,html.apkph .card{background-color:rgba(10,18,48,.9)!important}
 html.apkph #pcTools button[data-t]::after,html.apkph #pcTools::before,html.apkph .player::after,html.apkph .ak-q::after{display:none!important;animation:none!important}
 html.apkph #pcTools button[data-t]{transition:none!important;box-shadow:none!important}
-html.apkph #pcTools{scroll-snap-type:x proximity;overscroll-behavior-x:contain;touch-action:pan-x}
+html.apkph #pcTools{scroll-snap-type:x proximity;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
 html.apkph #pcTools button[data-t]{scroll-snap-align:start}
-html.apkph #stepBar{overscroll-behavior-x:contain;touch-action:pan-x}
-html.apkph,html.apkph body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+html.apkph #stepBar{overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+html.apkph,html.apkph body{overscroll-behavior:auto!important;-webkit-tap-highlight-color:transparent}
 html.apkph .pages,html.apkph .player{contain:layout paint}
+
+/* v10.6.2 PHONE: the page scrolls up/down even when the finger starts ON the video (only the Blur/Logo boxes themselves stay draggable) */
+html.apkph #ovl{touch-action:pan-y!important}
+html.apkph #ovl .bx{touch-action:none!important}
+html.apkph .stage-wrap{max-height:55vh}
 </style>`);
  /* left tool rail */
  $('#railL').innerHTML=`<button data-r="add" title="ដាក់វីដេអូ"><b>📄</b><span>វីដេអូ</span></button><button data-r="auto" title="Auto Run"><b>✨</b><span>Auto</span></button><button data-r="blur" title="Blur"><b>◐</b><span>Blur</span></button><button data-r="logo" title="Logo"><b>🏷</b><span>Logo</span></button><button data-r="vlogo" title="Video Logo"><b>🎞</b><span>V-Logo</span></button><button data-r="clean" title="សម្អាត"><b>⟳</b><span>សម្អាត</span></button>`;
