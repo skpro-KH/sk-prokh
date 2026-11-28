@@ -21,13 +21,12 @@
   ],
   "must": false
  },
- "app": "10.9",
+ "app": "11.0",
  "page": "web/app-native.html",
  "notes": [
-  "⚡ ដាក់វីដេអូ → ស្កែនយកតែ Sub ចិន និងពេលវេលាប៉ុណ្ណោះ — លឿនជាងមុនប្រហែល 30%",
-  "🧠 ការស្គាល់ប្រុស/ស្រី ទុកធ្វើពេលបង្កើតសំឡេង (មិនឲ្យរង់ចាំពេលស្កែន)",
-  "🔍 រកកន្លែង Sub លឿនជាងមុន"
+  "🎯 សំឡេងខ្មែរចាប់ផ្ដើមត្រង់ពេល Sub លេចឡើង — បន្ទាត់វែងនិយាយលឿនបន្តិចដើម្បីចប់មុន Sub បន្ទាប់ (មិនកាត់ពាក្យ)",
+  "🧩 Paste ពី Gemini៖ ប្រយោគខ្មែរនីមួយៗចូលត្រូវបន្ទាត់ Sub របស់វា (ពិនិត្យម៉ោង + លេខ) — លែងរំកិលទៅបន្ទាត់ជាប់គ្នា"
  ],
- "sig": "/ezeidq2lh8RMTs9kRTAdueXOms5ucd0kM4L3NOrfOGiWtYVoQJ8As+ZIdI6Is3Jwozuh94b2pupjTzPZETlzA==",
- "sha": "c4118c47980a25b1c4ae2818509392d4e9747929316de582473ea0a634ee7444"
+ "sig": "BoL6NoxVr8UgW1WuOzctLRcohhxixqO0z6Hla6sDZSsnG+dYKIQzer+CSgclhYkUyInCmMyHcWM6e+I1WgihPg==",
+ "sha": "03405400c2773985c9c0a25c8afcc705580ad3301ce6cdccedf4ee192beb79a7"
 }

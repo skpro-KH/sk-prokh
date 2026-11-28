@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.9';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.0';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -1081,11 +1081,11 @@ async function genAll(){for(let r=0;r<3&&!busy.cancel;r++){const left=S.subs.fil
    (or starts late) is made again a little faster (max +70 %, only those lines) so the voice keeps up with the subtitle — still never cut */
 async function fitLag(){for(let pass=0;pass<3&&!busy.cancel;pass++){const sc=schedule(),bad=[];
  for(let i=0;i<sc.length;i++){const p=sc[i],s=p.s,nx=sc[i+1];if(s.hum||spOf(s).vm==='real'||s.key!==lineKey(s))continue;
-  const over=nx?p.at+p.dur-nx.s.start:0,late=p.at-s.start;if(over<=.3&&late<=.35)continue;const cur=Math.max(30,s.fit||0);if(cur>=70)continue;
+  const over=nx?p.at+p.dur-nx.s.start:0,late=p.at-s.start;if(over<=.15&&late<=.2)continue;const cur=Math.max(30,s.fit||0);if(cur>=90)continue;
   const room=Math.max(.5,(nx?nx.s.start-.08:s.end+.8)-s.start),ur=s.ur!=null?s.ur:30,need=Math.ceil(((1+ur/100)*s.buf.duration/room-1)*100)+4;
-  s.fit=Math.min(70,Math.max(cur+12,need));bad.push(s)}
+  s.fit=Math.min(90,Math.max(cur+12,need));bad.push(s)}
  if(!bad.length)break;let n=0;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${bad.length} បន្ទាត់...`,null);
- await pool(bad,NATIVE?4:5,async x=>{try{await lineCap(x)}catch(e){}n++;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${n}/${bad.length}`,n/bad.length)})}MIX.dirty=true}
+ await pool(bad,NATIVE?4:5,async x=>{const d0=x.buf?x.buf.duration:0;try{await lineCap(x)}catch(e){}if(x.buf&&d0&&x.buf.duration>d0*.97&&x.key===lineKey(x)){x.fit=90;x.key=lineKey(x)}/* this voice does not get faster — stop trying */n++;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${n}/${bad.length}`,n/bad.length)})}MIX.dirty=true}
 /* v10.8: lines that have the original text but NO voice are never skipped quietly — red dot + a message with the line numbers */
 function missReport(){const m=[];S.subs.forEach((x,i)=>{if(noVoice(x)){m.push(i+1);if(!x.err)x.err=speakable(ttsText(x.km||''))?'គ្មានសំឡេង':'គ្មានអក្សរខ្មែរ'}});if(!m.length)return 0;renderSubs();
  toast(`⚠ ${m.length} បន្ទាត់គ្មានសំឡេង (គ្មានអក្សរខ្មែរ) — បន្ទាត់ ${m.slice(0,12).join(', ')}${m.length>12?'…':''} · ចុចលើបន្ទាត់ 🔴 ដើម្បីសរសេរខ្មែរ`,7000);return m.length}
@@ -3797,7 +3797,12 @@ function gemParse(t,L){const kd=x=>x.replace(/[០-៩]/g,d=>'០១២៣៤៥
   /* match by time: nearest original line (≤1.2 s), each original line used once; else fall back to the number */
   const used=new Set(),byStart=L.map((s,i)=>[s.start,i]).sort((a,b)=>a[0]-b[0]);
   const near=st=>{let lo=0,hi=byStart.length-1;while(lo<hi){const md=(lo+hi)>>1;if(byStart[md][0]<st)lo=md+1;else hi=md}let best=-1,bd=1.21;for(let j=Math.max(0,lo-3);j<=Math.min(byStart.length-1,lo+3);j++){const d=Math.abs(byStart[j][0]-st);if(d<bd&&!used.has(byStart[j][1])){bd=d;best=byStart[j][1]}}return best};
-  for(const b of blocks){if(!b.txt)continue;let i=near(b.st);if(i<0&&b.num&&L[b.num-1]&&!used.has(b.num-1))i=b.num-1;if(i>=0){used.add(i);m.set(i+1,b.txt)}}return m}
+  /* v11.0: the line NUMBER is trusted first when its time agrees (≤1.5 s) — Gemini often moves times a little, and matching by time alone could put a sentence on the line next to it */
+  const byNum=b=>{const k=b.num-1;return b.num&&L[k]&&!used.has(k)&&Math.abs(L[k].start-b.st)<=1.5?k:-1};
+  /* 1) the exact time we gave (Gemini copied it) → 2) the number, if its time is close → 3) the nearest time */
+  for(const b of blocks){if(!b.txt)continue;const i=near(b.st);if(i>=0&&Math.abs(L[i].start-b.st)<=.15){used.add(i);m.set(i+1,b.txt);b.ok=1}}
+  for(const b of blocks){if(!b.txt||b.ok)continue;const k=byNum(b);if(k>=0){used.add(k);m.set(k+1,b.txt);b.ok=1}}
+  for(const b of blocks){if(!b.txt||b.ok)continue;let i=near(b.st);if(i<0&&b.num&&L[b.num-1]&&!used.has(b.num-1))i=b.num-1;if(i>=0){used.add(i);m.set(i+1,b.txt)}}return m}
  const m=new Map();let last=null;
  for(const raw of t.split('\n')){const l=raw.trim().replace(/^[-*•>\s]+/,'');if(!l||/^```/.test(l))continue;const x=l.match(/^\**\s*(\d{1,5})\s*\**\s*[\.\)\:、\-–]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
   if(x){last=+x[1];m.set(last,clean(x[2]))}else if(last!=null&&/[ក-៿]/.test(l))m.set(last,(m.get(last)+' '+clean(l)).trim())}return m}
