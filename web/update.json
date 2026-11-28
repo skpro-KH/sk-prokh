@@ -21,12 +21,13 @@
   ],
   "must": false
  },
- "app": "10.7",
+ "app": "10.8",
  "page": "web/app-native.html",
  "notes": [
-  "📋 Gemini៖ ប៊ូតុង «Copy ទាំងអស់តែម្ដង»",
-  "✅ Paste ពី Gemini លែង Error — អានបានគ្រប់ទម្រង់ (→, គ្មានម៉ោង, លេខរៀងឡើងវិញ, អក្សរដិត ...) ផ្គូផ្គងតាមម៉ោង"
+  "⏱ សំឡេងទាន់ Sub វិញ — បន្ទាត់វែងដែលរុញបន្ទាត់បន្ទាប់ឲ្យយឺត ត្រូវបង្កើតម្ដងទៀតលឿនបន្តិច (តែបន្ទាត់នោះ) មិនកាត់ពាក្យ",
+  "🔴 បន្ទាត់ដែលគ្មានសំឡេង (គ្មានអក្សរខ្មែរ) លែងរំលងស្ងាត់ៗ — បង្ហាញលេខបន្ទាត់ និងចំណុចក្រហម",
+  "🔊 សំឡេងដែលបានបង្កើតរួច មិនបាត់ទៀតទេ ពេលកែម៉ោង Sub បន្ទាត់ជិតខាង"
  ],
- "sig": "yuZhSR8r2aC7p6lalM3YDxixbmgCuVflVzHmNEyvXKQkYzjDNcpw/+LFAuoORwrQeDPQdq/uv8BDhzuxp3zTiA==",
- "sha": "4f075f562ad10cd4cafe16f408e7728caf7517481e3a0b461212b99e22e0e3d5"
+ "sig": "/InD45m/W+hjroTfvpLog5b18j205bhZI4HN5r6uCQiy/ex4lJ61zESa13iw8cnLR7VjC2hAe+ET+ae/7FmlgQ==",
+ "sha": "81c3cada62b34cddf12fda6ea2152b4862afef1d64092007ce8215cdd0a6bea9"
 }

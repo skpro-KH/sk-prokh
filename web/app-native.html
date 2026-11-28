@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.7';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.8';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -1016,9 +1016,12 @@ function ttsText(t){return cleanTags(t).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u
 const speakable=t=>/[\p{L}\p{N}]/u.test(t||'');
 const needsTr=s=>!!s.km&&CJK.test(s.km)&&!hasKh(s.km);
 function lineParams(s){const sp=spOf(s);const j=S.mix.jit?{p:hashN(s.id)%30-8,r:hashN(s.id+'r')%9}:{p:0,r:0};const st=SPEAK[s.sty||sp.sty||'normal']||SPEAK.normal,em=S.mix.emo!==false?emoOf(s.km):{r:0,p:0,v:1};
- return{text:ttsText(s.km),voice:sp.voice,rate:clamp((sp.rate|0)+j.r+st[1]+em.r,-45,70),pitch:clamp((sp.pitch|0)+j.p+st[2]+em.p,-50,55),vol:+(st[3]*em.v).toFixed(2),fx:st[4]||'',slot:+roomOf(s).toFixed(2),max:S.mix.maxRate,nat:S.mix.fast===true?0:1,kv:kiriVoice(sp.voice),vm:sp.vm||'off',mk:sp.vm==='match'?(sp.prof?sp.prof.f0+':'+(sp.prof.bands||[]).join(','):'np'):sp.vm==='real'?(sp.ref||'nr'):''}}
+ return{text:ttsText(s.km),voice:sp.voice,rate:clamp((sp.rate|0)+j.r+st[1]+em.r,-45,70),pitch:clamp((sp.pitch|0)+j.p+st[2]+em.p,-50,55),vol:+(st[3]*em.v).toFixed(2),fx:st[4]||'',slot:+roomOf(s).toFixed(2),max:S.mix.maxRate,nat:S.mix.fast===true?0:1,kv:kiriVoice(sp.voice),...(s.fit?{fit:s.fit}:{}),vm:sp.vm||'off',mk:sp.vm==='match'?(sp.prof?sp.prof.f0+':'+(sp.prof.bands||[]).join(','):'np'):sp.vm==='real'?(sp.ref||'nr'):''}}
 function roomOf(s){const d=Math.max(.4,s.end-s.start);if(S.mix.sync!==false){const i=S.subs.indexOf(s),n=i>=0?S.subs[i+1]:null;const gap=n?n.start-s.end:.8;return Math.max(.4,Math.min(d+Math.min(.8,Math.max(.12,gap)),n?n.start-s.start-.04:d+.8))}if(S.mix.smart===false)return d;const i=S.subs.indexOf(s),n=i>=0?S.subs[i+1]:null;const lim=n?n.start-s.start-.08:Math.min(d+1.5,(total()||1e9)-s.start);return Math.max(d,Math.min(d+1.5,lim))}
 const lineKey=s=>s.hum?'hum:'+s.hum:JSON.stringify(lineParams(s));
+/* v10.8: a voice made for this exact text is still played even if only its timing slot changed — never a silent hole */
+const bufOk=s=>{if(!s.buf)return false;if(s.key===lineKey(s))return true;const t=ttsText(s.km);if(s.kt!=null)return s.kt===t;try{return JSON.parse(s.key).text===t}catch(e){return false}};
+const noVoice=s=>!!(s.src&&s.src.trim())&&!s.hum&&spOf(s).voice!=='phone'&&!(speakable(ttsText(s.km||''))&&bufOk(s));
 const hasBuf=s=>!speakable(ttsText(s.km))||spOf(s).voice==='phone'||!!(s.buf&&s.key===lineKey(s));
 const TTSEST={};
 async function genLine(s){if(s.hum)return;const q=lineParams(s);if(!speakable(q.text)||q.voice==='phone')return;const key=JSON.stringify(q);if(s.buf&&s.key===key)return;
@@ -1030,7 +1033,7 @@ async function genLine(s){if(s.hum)return;const q=lineParams(s);if(!speakable(q.
     try{return await ttsBuf(q.text,q.voice,clamp(rate,-20,40),0)}catch(e2){if(busy.cancel)throw e2;const plain=q.text.replace(/[^\p{L}\p{M}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();if(plain&&plain!==q.text)return ttsBuf(plain,q.voice,clamp(rate,-20,40),0);throw e2}}};
  /* v9.4: guess the right speed BEFORE asking Microsoft (from how long the earlier lines of this voice took) — most lines now need 1 request instead of 2 */
  /* v10.4 NATURAL: a line is never sped up more than +30 % (was +85 %: rushed, high voice) — a long line may run into the pause after it instead */
- const NATMAX=S.mix.fast===true?85:30;const units=Math.max(1,String(q.text).replace(/\s/g,'').length),E=TTSEST[q.voice];let rate=q.rate;
+ const NATMAX=S.mix.fast===true?85:Math.max(30,q.fit||0);const units=Math.max(1,String(q.text).replace(/\s/g,'').length),E=TTSEST[q.voice];let rate=q.rate;
  if(E&&E.n>=3&&q.vm!=='real'&&!q.kv){const pred=E.v*units/(1+rate/100);const HM=NATMAX;
   if(pred>q.slot*1.03)rate=Math.min(HM,Math.max(rate,Math.ceil(((1+rate/100)*pred/q.slot-1)*100)+4));
   else if(S.mix.sync!==false&&pred<q.slot*.82&&q.slot-pred>.3){const want=q.slot*.94;rate=Math.max(q.rate-15,Math.min(q.rate,Math.round(((1+q.rate/100)*pred/want-1)*100)))}}
@@ -1042,7 +1045,7 @@ async function genLine(s){if(s.hum)return;const q=lineParams(s);if(!speakable(q.
  if(q.vm!=='real'&&t.duration>q.slot*1.03&&rate<HMAX){for(let k=0;k<(q.kv?1:3)&&t.duration>q.slot*1.03&&r0<HMAX;k++){const need=Math.ceil(((1+r0/100)*t.duration/q.slot-1)*100)+3;r0=Math.min(HMAX,Math.max(r0+6,need));try{t=trimSilence(await synth(r0));ur=r0;est()}catch(e){if(busy.cancel)throw e;break}}}
  /* v5.1 sync: Khmer ends together with the Chinese — a line that is much shorter is spoken a bit slower (max −18 %) so both voices take the same time */
  else if(S.mix.sync!==false&&q.vm!=='real'&&t.duration<q.slot*.82&&q.slot-t.duration>.3&&rate>=q.rate-14){const want=q.slot*.94,need=Math.round(((1+rate/100)*t.duration/want-1)*100);const r2=Math.max(q.rate-15,Math.min(rate-3,need));if(r2<rate){try{t=trimSilence(await synth(r2));ur=r2;est()}catch(e){}}}
- if(gains)t=await eqMatch(t,gains);if(q.fx)t=await applyFx(t,q.fx);s.buf=t;s.key=key;s.norm=peakNorm(t)*(q.vol||1);MIX.dirty=true}
+ if(gains)t=await eqMatch(t,gains);if(q.fx)t=await applyFx(t,q.fx);s.buf=t;s.key=key;s.kt=q.text;s.ur=ur;s.norm=peakNorm(t)*(q.vol||1);MIX.dirty=true}
 function dedupeSubs(){sortSubs();let n=0;const norm=t=>String(t||'').replace(/[\s\p{P}]/gu,'');
  for(let i=1;i<S.subs.length;){const a=S.subs[i-1],b=S.subs[i];const ov=b.start<a.end-.05,same=!!norm(a.src)&&norm(a.src)===norm(b.src);/* v7.8: only the same ORIGINAL line read twice — two different lines that happen to translate the same are both spoken */
   if(same&&(ov||b.start-a.end<.3)){a.end=Math.max(a.end,b.end);a.buf=null;S.subs.splice(i,1);n++}else{if(ov&&b.start>a.start+.3){a.end=Math.max(a.start+.3,b.start-.02);a.buf=null}i++}}
@@ -1067,10 +1070,24 @@ async function genAll(){for(let r=0;r<3&&!busy.cancel;r++){const left=S.subs.fil
  /* v8.6: Microsoft sometimes closes the connection ("closed") when many lines are asked at once — retry the failed lines by itself, slower each round, before asking anything */
  for(let r=1;r<=5&&bad.length&&!busy.cancel;r++){const again=bad.splice(0);busy.set(`🔁 សាកម្ដងទៀតដោយស្វ័យប្រវត្តិ (${r}/5) · ${again.length} បន្ទាត់...`,(list.length-again.length)/list.length);await sleep(r*1500);
   await pool(again,r<3?2:1,async x=>{if(busy.cancel)return;try{await lineCap(x);x.err=''}catch(e){if(busy.cancel)return;x.err=String(e.message||e).slice(0,120);bad.push(x)}busy.set(`🔁 សាកម្ដងទៀត (${r}/5) · នៅសល់ ${bad.length+again.filter(y=>!hasBuf(y)&&!bad.includes(y)).length}`,(list.length-bad.length)/list.length)})}
+ if(!busy.cancel&&S.mix.strict!==true)await fitLag();
  busy.off();renderSubs();renderScrub();if(busy.cancel)return false;
+ if(!bad.length)missReport();
  if(bad.length&&((typeof AUTO!=='undefined'&&AUTO.run)||AGO)){const ok=list.length-bad.length;toast(`⚠ ${bad.length} បន្ទាត់មិនទាន់មានសំឡេង (Microsoft មិនឆ្លើយ) — បន្តការងារ`,4000);return ok>0}
  if(bad.length){const ok=list.length-bad.length;if(await ask(`🔊 បង្កើតសំឡេងរួច <b>${ok}/${list.length}</b> បន្ទាត់<br>⚠ <b>${bad.length}</b> បន្ទាត់មិនទាន់បាន (Microsoft មិនឆ្លើយ ឬអត្ថបទមិនច្បាស់)<div class="note">ឧ. "${esc(ttsText(bad[0].km).slice(0,60))}" — ${esc(bad[0].err)}</div>បន្ទាត់ទាំងនេះមានសញ្ញា 🔴 នៅក្នុងបញ្ជី Sub។`,'🔁 សាកម្ដងទៀត','ទុកសិន'))return genAll();return ok>0}
  BG.done='សំឡេងខ្មែររួចរាល់ '+list.length+' បន្ទាត់';toast('✓ សំឡេងខ្មែររួចរាល់ '+list.length+' បន្ទាត់');buzz(30);return true}
+/* v10.8 CATCH-UP: a Khmer line longer than its Sub pushed the next lines later and later. After voicing, every line that runs into the next Sub
+   (or starts late) is made again a little faster (max +70 %, only those lines) so the voice keeps up with the subtitle — still never cut */
+async function fitLag(){for(let pass=0;pass<3&&!busy.cancel;pass++){const sc=schedule(),bad=[];
+ for(let i=0;i<sc.length;i++){const p=sc[i],s=p.s,nx=sc[i+1];if(s.hum||spOf(s).vm==='real'||s.key!==lineKey(s))continue;
+  const over=nx?p.at+p.dur-nx.s.start:0,late=p.at-s.start;if(over<=.3&&late<=.35)continue;const cur=Math.max(30,s.fit||0);if(cur>=70)continue;
+  const room=Math.max(.5,(nx?nx.s.start-.08:s.end+.8)-s.start),ur=s.ur!=null?s.ur:30,need=Math.ceil(((1+ur/100)*s.buf.duration/room-1)*100)+4;
+  s.fit=Math.min(70,Math.max(cur+12,need));bad.push(s)}
+ if(!bad.length)break;let n=0;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${bad.length} បន្ទាត់...`,null);
+ await pool(bad,NATIVE?4:5,async x=>{try{await lineCap(x)}catch(e){}n++;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${n}/${bad.length}`,n/bad.length)})}MIX.dirty=true}
+/* v10.8: lines that have the original text but NO voice are never skipped quietly — red dot + a message with the line numbers */
+function missReport(){const m=[];S.subs.forEach((x,i)=>{if(noVoice(x)){m.push(i+1);if(!x.err)x.err=speakable(ttsText(x.km||''))?'គ្មានសំឡេង':'គ្មានអក្សរខ្មែរ'}});if(!m.length)return 0;renderSubs();
+ toast(`⚠ ${m.length} បន្ទាត់គ្មានសំឡេង (គ្មានអក្សរខ្មែរ) — បន្ទាត់ ${m.slice(0,12).join(', ')}${m.length>12?'…':''} · ចុចលើបន្ទាត់ 🔴 ដើម្បីសរសេរខ្មែរ`,7000);return m.length}
 $('#genBtn').onclick=genAll;
 /* ============ v4.5: real human voices (PC) — import / record, split by silence, detect 👨👩👦👴, put into Sub lines & set the character ============ */
 const HUM={list:[]};
@@ -1109,7 +1126,7 @@ let HREC=null;$('#humRec').onclick=async()=>{if(HREC){HREC.stop();return}try{con
  r.start();$('#humRec').textContent='⏹ ឈប់ថត';$('#humRec').classList.remove('g');toast('🎙 កំពុងថត... និយាយតាមលំដាប់បន្ទាត់ Sub (ឈប់បន្តិចរវាងប្រយោគ)',4000)}catch(e){toast('✕ មិនអាចប្រើ Mic: '+(e.message||e),5000)}};
 humPaint();
 /* v7.0: Khmer lines NEVER talk over each other — a line waits until the previous one has finished; a late or long line is sped up a little to catch up */
-function schedule(){let prevEnd=-1;sortSubs();const L=S.subs.filter(s=>s.buf&&s.key===lineKey(s));const strict=S.mix.strict===true;return L.map((s,i)=>{const slot=Math.max(.3,roomOf(s));let rate=1,dur=s.buf.duration;
+function schedule(){let prevEnd=-1;sortSubs();const L=S.subs.filter(s=>bufOk(s)||(s.hum&&s.buf));const strict=S.mix.strict===true;return L.map((s,i)=>{const slot=Math.max(.3,roomOf(s));let rate=1,dur=s.buf.duration;
  /* v9.5 STRICT (default): the voice lives exactly where its subtitle is — starts when the Sub appears (never pushed later), must end before the next Sub; still too long after speeding up → cut with a soft fade */
  /* v10.4 FULL (default): every line is spoken to the END — never cut, never pitch-shifted; a long line only delays the next one a little (caught up in the next pause) */
  if(!strict){const at=Math.max(s.start,prevEnd+.06);dur=s.buf.duration;prevEnd=at+dur;s._cut=false;s._at=at;s._en=at+dur;return{s,at,rate:1,dur}}
@@ -1755,7 +1772,7 @@ function renderBox(){const o=$('#ovl');o.innerHTML='';if(P.exporting)return;cons
 function sortSubs(){S.subs.sort((a,b)=>a.start-b.start)}
 function renderSubs(){sortSubs();document.body.classList.toggle('many',S.subs.length>40);$('#subCount').textContent=S.subs.length?S.subs.length+' បន្ទាត់':'';const b=$('#subList');
  if(!S.subs.length){b.innerHTML='<div class="note">— មិនទាន់មាន Subtitle —</div>';renderScrub();return}
- b.innerHTML=S.subs.map((s,i)=>{const sp=spOf(s);return`<div class="sr" data-id="${s.id}" style="border-left-color:${spCol(sp)};animation-delay:${Math.min(i,15)*.02}s"><div class="h"><span>${i+1}</span><span>${fmt(s.start)} → ${fmt(s.end)}</span><span class="sp"></span><button class="vq${sp.voice===SRM?' f':''}" data-q="${s.id}">${sp.voice===SRM?'👩 ស្រីមុំ':'👨 ពិសិដ្ឋ'}</button><span class="dot${hasBuf(s)?' ok':s.err?' bad':''}"></span></div>
+ b.innerHTML=S.subs.map((s,i)=>{const sp=spOf(s);return`<div class="sr" data-id="${s.id}" style="border-left-color:${spCol(sp)};animation-delay:${Math.min(i,15)*.02}s"><div class="h"><span>${i+1}</span><span>${fmt(s.start)} → ${fmt(s.end)}</span><span class="sp"></span><button class="vq${sp.voice===SRM?' f':''}" data-q="${s.id}">${sp.voice===SRM?'👩 ស្រីមុំ':'👨 ពិសិដ្ឋ'}</button><span class="dot${noVoice(s)?(s.err||!s.km?' bad':''):hasBuf(s)?' ok':s.err?' bad':''}"></span></div>
   <div class="k">${esc(cleanTags(s.km))||'<span style="color:var(--mute)">— មិនទាន់បកប្រែ —</span>'}</div>${s.src?`<div class="o">${esc(s.src)}</div>`:''}</div>`}).join('');
  b.querySelectorAll('.sr').forEach(r=>r.onclick=e=>{const q=e.target.closest('[data-q]');if(q){e.stopPropagation();const s=S.subs.find(x=>x.id===q.dataset.q);if(s)flipLine(s);return}editSub(r.dataset.id)});renderScrub()}
 function splitText(t,ratio){t=t||'';if(!t)return['',''];const ws=segW?[...segW.segment(t)].map(x=>x.segment):t.split(/(\s+)/);let acc='',i=0;while(i<ws.length&&(acc+ws[i]).length<=t.length*ratio)acc+=ws[i++];if(!acc&&ws.length>1)acc=ws[i++];return[acc.trim(),ws.slice(i).join('').trim()]}
@@ -3694,6 +3711,7 @@ async function dubClip(c){const ci=S.clips.indexOf(c);if(ci<0)return;const off=o
  c.q='tts';qPaint();joinShort();const list=S.subs.filter(s=>!hasBuf(s));let n=0,bad=0;
  if(list.length){if(!SRV.ok)await checkServer(true);await prepareVoices(list);
   await pool(list,NATIVE?5:6,async x=>{try{await lineCap(x);x.err=''}catch(e){if(busy.cancel)return;x.err=String(e.message||e).slice(0,120);bad++}n++;busy.set(`${tag} · 🔊 សំឡេង ${n}/${list.length}${bad?` · ⚠ ${bad}`:''}`,n/list.length)})}
+ if(!busy.cancel&&list.length&&S.mix.strict!==true)await fitLag();
  if(busy.cancel)return;c.q=bad&&bad===list.length?'bad':'ok';MIX.dirty=true;renderSubs();renderScrub();qPaint();Q.n++}
 async function qRun(){if(Q.run||!Q.ids.length)return;Q.run=true;Q.n=0;document.body.classList.add('qOn');busy.on('⚡ កំពុងចាប់ផ្ដើមជួរ...',null);pause();aiBackground();let err=null;
  try{while(Q.ids.length&&!busy.cancel){const id=Q.ids.shift(),c=S.clips.find(x=>x.id===id);if(!c||c.q==='ok')continue;Q.cur=c;try{await dubClip(c)}catch(e){if(busy.cancel)break;c.q='bad';qPaint();err=e;toast(`✕ វីដេអូ ${S.clips.indexOf(c)+1}: ${e.message||e}`,5000)}}}
@@ -3803,7 +3821,7 @@ function gemWait(it){return new Promise(res=>{GMP.wait=res;if(it)it.msg='⏸ រ
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#gemBtn'))gemSheet()});
 /* v10.5 STEP BAR ①–⑥ (phone + PC): always shows where you are and what to tap next — each step is a button */
 const STEPX={copied:false,exported:false,clip:null};
-function stepState(){const L=S.subs.filter(x=>x.src&&x.src.trim()),n=L.length,km=L.filter(x=>x.km&&/[ក-៿]/.test(x.km)).length,sp=S.subs.filter(x=>speakable(ttsText(x.km||''))),vo=sp.filter(x=>hasBuf(x)).length;
+function stepState(){const L=S.subs.filter(x=>x.src&&x.src.trim()),n=L.length,km=L.filter(x=>x.km&&/[ក-៿]/.test(x.km)).length,sp=L,vo=L.filter(x=>!noVoice(x)&&hasBuf(x)).length;
  const ck=S.clips[0]&&S.clips[0].m.file;if(ck!==STEPX.clip){STEPX.clip=ck;STEPX.copied=false;STEPX.exported=false}
  const done=[!!S.clips.length,n>0,STEPX.copied||km>0,n>0&&km>=n*.9,sp.length>0&&vo===sp.length,STEPX.exported];
  return{n,km,vo,sp:sp.length,done,cur:done.indexOf(false)}}
