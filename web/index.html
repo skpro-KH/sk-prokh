@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.1';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.2';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -1073,7 +1073,7 @@ async function genAll(){for(let r=0;r<3&&!busy.cancel;r++){const left=S.subs.fil
   await pool(again,r<3?2:1,async x=>{if(busy.cancel)return;try{await lineCap(x);x.err=''}catch(e){if(busy.cancel)return;x.err=String(e.message||e).slice(0,120);bad.push(x)}busy.set(`🔁 សាកម្ដងទៀត (${r}/5) · នៅសល់ ${bad.length+again.filter(y=>!hasBuf(y)&&!bad.includes(y)).length}`,(list.length-bad.length)/list.length)})}
  if(!busy.cancel&&S.mix.strict!==true)await fitLag();
  busy.off();renderSubs();renderScrub();if(busy.cancel)return false;
- if(!bad.length)missReport();
+ if(!bad.length&&!missReport()){SYNCC.k='';const r=syncCheck();if(r.bad.length)toast(`🩺 ${r.bad.length} បន្ទាត់មិនទាន់ Sub ល្អ — ចុច ⑦ «ពិនិត្យ Sync» ដើម្បីមើល`,6000)}
  if(bad.length&&((typeof AUTO!=='undefined'&&AUTO.run)||AGO)){const ok=list.length-bad.length;toast(`⚠ ${bad.length} បន្ទាត់មិនទាន់មានសំឡេង (Microsoft មិនឆ្លើយ) — បន្តការងារ`,4000);return ok>0}
  if(bad.length){const ok=list.length-bad.length;if(await ask(`🔊 បង្កើតសំឡេងរួច <b>${ok}/${list.length}</b> បន្ទាត់<br>⚠ <b>${bad.length}</b> បន្ទាត់មិនទាន់បាន (Microsoft មិនឆ្លើយ ឬអត្ថបទមិនច្បាស់)<div class="note">ឧ. "${esc(ttsText(bad[0].km).slice(0,60))}" — ${esc(bad[0].err)}</div>បន្ទាត់ទាំងនេះមានសញ្ញា 🔴 នៅក្នុងបញ្ជី Sub។`,'🔁 សាកម្ដងទៀត','ទុកសិន'))return genAll();return ok>0}
  BG.done='សំឡេងខ្មែររួចរាល់ '+list.length+' បន្ទាត់';toast('✓ សំឡេងខ្មែររួចរាល់ '+list.length+' បន្ទាត់');buzz(30);return true}
@@ -1081,8 +1081,8 @@ async function genAll(){for(let r=0;r<3&&!busy.cancel;r++){const left=S.subs.fil
    (or starts late) is made again a little faster (max +70 %, only those lines) so the voice keeps up with the subtitle — still never cut */
 async function fitLag(){for(let pass=0;pass<3&&!busy.cancel;pass++){const sc=schedule(),bad=[];
  for(let i=0;i<sc.length;i++){const p=sc[i],s=p.s,nx=sc[i+1];if(s.hum||spOf(s).vm==='real'||s.key!==lineKey(s))continue;
-  const over=nx?p.at+p.dur-nx.s.start:0,late=p.at-s.start;if(over<=.15&&late<=.2)continue;const cur=Math.max(30,s.fit||0);if(cur>=90)continue;
-  const room=Math.max(.5,(nx?nx.s.start-.08:s.end+.8)-s.start),ur=s.ur!=null?s.ur:30,need=Math.ceil(((1+ur/100)*s.buf.duration/room-1)*100)+4;
+  /* v11.2: the voice should also end while its subtitle is still (almost) on screen, not keep talking long after it disappeared */const lim=Math.min(nx?nx.s.start:1e9,s.end+.6),over=p.at+p.dur-lim,late=p.at-s.start;if(over<=.15&&late<=.2)continue;const cur=Math.max(30,s.fit||0);if(cur>=90)continue;
+  const room=Math.max(.5,Math.min(nx?nx.s.start-.08:1e9,s.end+.5)-s.start),ur=s.ur!=null?s.ur:30,need=Math.ceil(((1+ur/100)*s.buf.duration/room-1)*100)+4;
   s.fit=Math.min(90,Math.max(cur+12,need));bad.push(s)}
  if(!bad.length)break;let n=0;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${bad.length} បន្ទាត់...`,null);
  await pool(bad,NATIVE?4:5,async x=>{const d0=x.buf?x.buf.duration:0;try{await lineCap(x)}catch(e){}if(x.buf&&d0&&x.buf.duration>d0*.97&&x.key===lineKey(x)){x.fit=90;x.key=lineKey(x)}/* this voice does not get faster — stop trying */n++;busy.set(`⏱ ធ្វើឲ្យសំឡេងទាន់ Sub · ${n}/${bad.length}`,n/bad.length)})}MIX.dirty=true}
@@ -3835,11 +3835,32 @@ function stepState(){const L=S.subs.filter(x=>x.src&&x.src.trim()),n=L.length,km
  const ck=S.clips[0]&&S.clips[0].m.file;if(ck!==STEPX.clip){STEPX.clip=ck;STEPX.copied=false;STEPX.exported=false}
  const done=[!!S.clips.length,n>0,STEPX.copied||km>0,n>0&&km>=n*.9,sp.length>0&&vo===sp.length,STEPX.exported];
  return{n,km,vo,sp:sp.length,done,cur:done.indexOf(false)}}
+/* v11.2 🩺 SYNC CHECK: every line with original text is checked — has a voice? starts when its Sub appears? ends before the next Sub? —
+   shown as a list (tap = jump there) and as a text report the user can copy and send */
+let SYNCC={k:'',r:null};
+function syncCheck(){const k=S.subs.length+'|'+S.subs.map(x=>x.key||'').join('').length+'|'+(MIX.dirty?1:0)+'|'+S.subs.reduce((a,x)=>a+(x.start||0),0).toFixed(1);if(SYNCC.k===k&&SYNCC.r)return SYNCC.r;
+ let sc=[];try{sc=schedule()}catch(e){}const by=new Map(sc.map(p=>[p.s,p])),L=S.subs.filter(x=>x.src&&x.src.trim()),bad=[];
+ L.forEach(x=>{const i=S.subs.indexOf(x),p=by.get(x),nx=S.subs.slice(i+1).find(y=>y.src&&y.src.trim());
+  if(noVoice(x)||!p){bad.push({i,x,why:speakable(ttsText(x.km||''))?'🔇 គ្មានសំឡេង':'🔇 គ្មានអក្សរខ្មែរ',sev:3});return}
+  const late=p.at-x.start,end=p.at+p.dur,lim=Math.min(nx?nx.start:1e9,x.end+.6);
+  if(late>.3)bad.push({i,x,p,why:`⏱ ចាប់ផ្ដើមយឺត ${late.toFixed(1)}s`,sev:2});else if(end-lim>.3)bad.push({i,x,p,why:`⏩ និយាយលើស Sub ${(end-lim).toFixed(1)}s`,sev:1})});
+ return SYNCC={k,r:{n:L.length,bad,sc}},SYNCC.r}
+function syncSheet(){const r=syncCheck(),f=t=>fmt(t);
+ const rows=r.bad.slice(0,200).map(b=>`<div class="syR" data-i="${b.i}" style="display:flex;gap:8px;padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.08);cursor:pointer"><b style="min-width:34px;color:#f7c64b">#${b.i+1}</b><div style="flex:1;min-width:0"><div>${b.why}</div><small style="opacity:.75">Sub ${f(b.x.start)}→${f(b.x.end)}${b.p?` · សំឡេង ${f(b.p.at)}→${f(b.p.at+b.p.dur)}`:''}</small><div style="opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(b.x.src||'')} · ${esc(b.x.km||'—')}</div></div></div>`).join('');
+ sheet(`<h4>🩺 ពិនិត្យ Sync — ${r.n} បន្ទាត់</h4><div class="note">${r.bad.length?`⚠ ${r.bad.length} បន្ទាត់មានបញ្ហា — ចុចលើបន្ទាត់ ដើម្បីទៅមើល/ស្ដាប់ត្រង់នោះ`:'✓ គ្រប់បន្ទាត់មានសំឡេង ចាប់ផ្ដើមត្រង់ Sub ហើយមិនលើសទៅ Sub បន្ទាប់'}</div>
+ <div style="max-height:46vh;overflow:auto;margin:8px 0">${rows}</div>
+ <div class="row" style="gap:6px;flex-wrap:wrap">${r.bad.some(b=>b.sev<3)?'<button class="btn" id="syFix" style="flex:1">⚡ ធ្វើឲ្យទាន់ម្ដងទៀត</button>':''}<button class="btn ghost" id="syCopy" style="flex:1">📋 Copy របាយការណ៍ (ផ្ញើឲ្យអ្នកជួយ)</button></div>`);
+ document.querySelectorAll('.syR').forEach(el=>el.onclick=()=>{const x=S.subs[+el.dataset.i];closeSheet();seek(Math.max(0,x.start-.5));try{const r=document.querySelector(`[data-id="${x.id}"]`);if(r)r.scrollIntoView({block:'center'})}catch(e){}});
+ if($('#syFix'))$('#syFix').onclick=async()=>{closeSheet();busy.on('⏱ ធ្វើឲ្យសំឡេងទាន់ Sub...',0);try{for(const b of r.bad)if(b.sev<3)b.x.fit=Math.min(90,Math.max(30,b.x.fit||0)-12);await fitLag()}finally{busy.off();renderSubs();SYNCC.k='';syncSheet()}};
+ $('#syCopy').onclick=async()=>{const sp=x=>{try{const o=spOf(x);return o.voice+'/'+(o.vm||'')}catch(e){return'?'}};
+  const t=[`SK ProKH ${APP_VER} · ${NATIVE?'APK':window.DubPC?'PC':'Web'} · ${r.n} lines · problems ${r.bad.length} · fast=${S.mix.fast===true} strict=${S.mix.strict===true}`,...r.bad.slice(0,80).map(b=>`#${b.i+1} ${b.why.replace(/^\S+ /,'')} | sub ${b.x.start.toFixed(2)}-${b.x.end.toFixed(2)} | voice ${b.p?b.p.at.toFixed(2)+'-'+(b.p.at+b.p.dur).toFixed(2)+' rate'+(b.x.ur!=null?b.x.ur:'?')+' fit'+(b.x.fit||0):'-'} | ${sp(b.x)} | ${(b.x.src||'').slice(0,30)} | ${(b.x.km||'').slice(0,40)}`)].join('\n');
+  const ok=await gemCopy(t);toast(ok?'📋 Copy រួច — Paste ផ្ញើមកខ្ញុំ':'✕ Copy មិនបាន',3500)}}
 function stepPaint(){const b=$('#stepBar');if(!b)return;if(!MANUAL()){b.hidden=true;return}b.hidden=false;const st=stepState(),busyNow=$('#busy')&&$('#busy').classList.contains('on');
- const T=[['📥','ដាក់វីដេអូ',S.clips.length?'✓':''],['🔤','Sub ចិន',st.n?st.n+' បន្ទាត់':''],['📋','Copy → Gemini',st.done[2]?'✓':''],['📝','Paste ខ្មែរ',st.n?`${st.km}/${st.n}`:''],['🔊','បង្កើតសំឡេង',st.sp?`${st.vo}/${st.sp}`:''],['⬇','ទាញយក',STEPX.exported?'✓':'']];
+ const T=[['📥','ដាក់វីដេអូ',S.clips.length?'✓':''],['🔤','Sub ចិន',st.n?st.n+' បន្ទាត់':''],['📋','Copy → Gemini',st.done[2]?'✓':''],['📝','Paste ខ្មែរ',st.n?`${st.km}/${st.n}`:''],['🔊','បង្កើតសំឡេង',st.sp?`${st.vo}/${st.sp}`:''],['⬇','ទាញយក',STEPX.exported?'✓':''],...(st.vo?[['🩺','ពិនិត្យ Sync',(()=>{const n=syncCheck().bad.length;return n?'⚠ '+n:'✓'})()]]:[])];
  const h=T.map(([i,t,c],k)=>`<button type="button" data-st="${k}" class="${st.done[k]?'ok':''}${k===st.cur?' now':''}"><em>${k+1}</em><i>${i}</i><b>${t}</b>${c?`<small>${c}</small>`:''}</button>`).join('<span class="ar">›</span>');
  if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}b.classList.toggle('busy',!!busyNow)}
 document.addEventListener('click',async e=>{const x=e.target.closest&&e.target.closest('#stepBar [data-st]');if(!x)return;buzz();const k=+x.dataset.st;
+ if(k===6)return syncSheet();
  if(k===0)return $(window.__apk?'#auFile':'#vidFile').click();if(!S.clips.length)return toast('① ដាក់វីដេអូជាមុនសិន');
  if(k===1){if(!S.subs.some(s=>s.src))return manualOpen0();return gemSheet()}
  if(k===2||k===3){gemSheet();if(k===3)setTimeout(()=>{const a=$('#gmIn');if(a)a.focus()},300);return}
