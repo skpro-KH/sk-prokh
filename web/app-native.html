@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.8';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.9';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -1060,6 +1060,7 @@ function lineCap(x){return Promise.race([genLine(x),new Promise((_,rej)=>setTime
 /* v9.2: before voicing, EVERY line that has original text but no Khmer yet (Internet hiccup, empty answer) is translated again — no silent gap in the video */
 const noKm=s=>!!(s.src&&s.src.trim())&&(!s.km||!s.km.trim()||needsTr(s)||!/[ក-៿]/.test(s.km));
 async function genAll(){for(let r=0;r<3&&!busy.cancel;r++){const left=S.subs.filter(noKm);if(!left.length)break;toast(`🌐 បកប្រែ ${left.length} បន្ទាត់ដែលនៅសល់ជាមុនសិន...`);if(r)await sleep(2000*r);await translate(left);if(busy.cancel)return false}
+ if(S.gLater&&S.subs.length&&!busy.cancel){busy.on('🧠 កំពុងស្គាល់សំឡេងប្រុស/ស្រី...',0);try{await autoGender();renderSpeakers()}catch(e){if(busy.cancel){busy.off();return false}}S.gLater=false;busy.off()}
  const dd=dedupeSubs();if(dd)toast(`🧹 ដកបន្ទាត់ស្ទួន ${dd} — កុំឲ្យសំឡេងជាន់គ្នា`,2500);
  const jn=joinShort();if(jn)toast(`🔗 រួម ${jn} បន្ទាត់ខ្លីៗ ជាប្រយោគតែមួយ — និយាយរលូនជាងមុន`,3000);
  S.subs.forEach(x=>{if(!speakable(ttsText(x.km)))x.err=''});const list=S.subs.filter(x=>!hasBuf(x));if(!list.length){if(!S.subs.some(x=>x.km))toast('សូមបកប្រែសិន');else toast('✓ សំឡេងទាំងអស់រួចរាល់');return S.subs.some(x=>x.km)}
@@ -1964,6 +1965,7 @@ async function autoGender(parts){if(!S.subs.length)return;sortSubs();if(S.asr.ca
 chips($('#castChips'),[['pis','👨 ពិសិដ្ឋតែម្នាក់'],['srm','👩 ស្រីមុំតែម្នាក់'],['simple','👫 ពិសិដ្ឋ & ស្រីមុំ (ប្រុស/ស្រី)'],['full','🎭 តួច្រើន (ឯក · ឆ្នាស់ · ក្មេង · ចាស់)']],()=>S.asr.cast||'simple',v=>{S.asr.cast=v;save();
  if(v==='pis'||v==='srm'){if(S.subs.length)castOne(v,true);return}if(S.subs.length&&S.subs.every(s=>s.f0>0)){if(v==='simple')castSimple(true);else toast('ចុច 🧠 ដើម្បីស្គាល់តួច្រើន')}});
 $('#genderBtn').onclick=async()=>{if(!S.subs.length)return toast('សូមបង្កើត Subtitle សិន');busy.on('🧠 កំពុងស្គាល់តួអង្គ...',0);try{await autoGender()}catch(e){toast('✕ '+e.message)}finally{busy.off()}};
+let ASR_FAST=false;
 async function runASR(){if(!S.clips.length){toast('សូមដាក់វីដេអូសិន');return false}if(S.subs.length&&!(await ask(`មាន ${S.subs.length} បន្ទាត់រួចហើយ។ ជំនួសថ្មី?`,'ជំនួស')))return false;
  pause();busy.on('🎧 កំពុងទាញសំឡេងពីវីដេអូ...',null);
  try{let eng=asrEngine();const parts=eng==='ocr'?null:await seqAudio16k();const lang=S.asr.lang==='auto'?null:S.asr.lang;let out;
@@ -1974,7 +1976,7 @@ async function runASR(){if(!S.clips.length){toast('សូមដាក់វី�
   if(out.some(x=>x.spk)){const ids=[...new Set(out.map(x=>x.spk))];let m=0,f=0;S.speakers=ids.map(id=>{const fem=out.find(x=>x.spk===id).g==='female';return{id:'p'+uid(),name:fem?`តួស្រី ${++f}`:`តួប្រុស ${++m}`,voice:fem?'km-KH-SreymomNeural':'km-KH-PisethNeural',pitch:0,rate:0,key:id}})}
   const map=Object.fromEntries(S.speakers.filter(s=>s.key).map(s=>[s.key,s.id]));
   S.subs=out.map(x=>({id:uid(),start:x.start,end:x.end,src:x.text,km:x.km||'',sp:(x.spk&&map[x.spk])||S.speakers[0].id}));
-  if(!out.some(x=>x.spk)&&S.asr.gender!==false){busy.set('🧠 កំពុងស្គាល់តួអង្គ...',0);await autoGender(parts||await seqAudio16k())}
+  S.gLater=false;if(!out.some(x=>x.spk)&&S.asr.gender!==false){if(ASR_FAST&&!parts)S.gLater=true;/* v10.9: manual mode reads ONLY the subtitle text + time — man/woman is found later, just before the voice */else{busy.set('🧠 កំពុងស្គាល់តួអង្គ...',0);await autoGender(parts||await seqAudio16k())}}
   subChanged();renderSpeakers();buzz(30);BG.done=`Subtitle រួច ${S.subs.length} បន្ទាត់`;toast(`✓ ${S.subs.length} បន្ទាត់ · ${S.speakers.length} ប្រភេទសំឡេង`);return true}
  catch(e){if(!busy.cancel){console.error(e);toast('✕ '+(e.message||e),5000)}return false}finally{busy.off();OCRUI.edit=asrEngine()==='ocr'&&$('#pg-sub').classList.contains('on');renderBox()}}
 $('#asrBtn').onclick=runASR;
@@ -2900,7 +2902,9 @@ async function ocrFindRegion(clip,quiet){await ocrInit();const BS=quiet?()=>{}:(
  for(let n=0;n<K;n++){if(busy.cancel||(quiet&&AUTO.stop))return null;BS(`🔍 កំពុងរក Subtitle លើអេក្រង់ទាំងមូល ${n+1}/${K}`,n/K);const t=c.in+(c.out-c.in)*(.04+.92*n/(K-1));await seekEl(el,t);
   cx.drawImage(el,0,0,SW,SH);const mk=subMask(cx.getImageData(0,0,SW,SH),S.ocr.color);
   for(const l of subLines(mk)){const cxm=(l.x+l.w/2)/SW;if(l.w<SW*.06||l.h>SH*.16||cxm<.22||cxm>.78)continue;
-   const r=await ocrRecognize(cc,l.x,l.y,l.w,l.h);const txt=cleanOcr(r.text||'');if(r.conf>.6&&txt.replace(/[\s\p{P}]/gu,'').length>=2)hits.push({y:(l.y+l.h/2)/SH,y0:l.y/SH,y1:(l.y+l.h)/SH,x0:l.x/SW,x1:(l.x+l.w)/SW,txt,n})}}
+   const r=await ocrRecognize(cc,l.x,l.y,l.w,l.h);const txt=cleanOcr(r.text||'');if(r.conf>.6&&txt.replace(/[\s\p{P}]/gu,'').length>=2)hits.push({y:(l.y+l.h/2)/SH,y0:l.y/SH,y1:(l.y+l.h)/SH,x0:l.x/SW,x1:(l.x+l.w)/SW,txt,n})}
+  /* v10.9: stop early once 5 different lines were found at the same height in 5 frames — no need to look at all 16 pictures */
+  if(n>=5){const near=hits.filter(h=>Math.abs(h.y-hits[hits.length-1].y)<.05),u=[];for(const h of near)if(!u.some(x=>sim(x,h.txt)>.6))u.push(h.txt);if(u.length>=5&&new Set(near.map(h=>h.n)).size>=5)break}}
  await seekEl(el,was);if(!hits.length)return null;hits.sort((a,b)=>a.y-b.y);
  const groups=[];for(const h of hits){const g=groups[groups.length-1];if(g&&h.y-g.ylast<.07){g.items.push(h);g.ylast=h.y}else groups.push({items:[h],ylast:h.y})}
  for(const g of groups){const u=[];for(const h of g.items)if(!u.some(x=>sim(x,h.txt)>.6))u.push(h.txt);g.distinct=u.length;g.frames=new Set(g.items.map(h=>h.n)).size}
@@ -2947,7 +2951,7 @@ async function ocrFastClip(c,m,reg,cw,ch,cx,feed,waitPend,flush,off,T){
  const disposable=u=>{if(!nl)return false;let p=0,v=0;while(p+nl<=u.length){let L=0;for(let k=0;k<nl;k++)L=L*256+u[p+k];p+=nl;if(L<=0||p+L>u.length)return false;const h=u[p];
    if(avc){const t=h&31;if(t>=1&&t<=5){v++;if((h>>5)&3)return false}}else{const t=(h>>1)&63;if(t<32){v++;if(!(t<16&&t%2===0))return false}}p+=L}return v>0};
  const N=ix.n,pts=ix.pts,dts=ix.dts;let i0=0;{let first=-1;for(let i=0;i<N;i++)if(pts[i]>=c.in-.05){first=i;break}if(first<0)return false;i0=first;while(i0>0&&!ix.key[i0])i0--}
- let lastP=-1e9,outN=0,maxT=c.in,err=null;const STEP=1/12;
+ let lastP=-1e9,outN=0,maxT=c.in,err=null;const STEP=1/(+window.__OCRFPS||8);/* v10.9: 8 checks per second (was 12) — same lines found in tests, less work */
  const dec=new VideoDecoder({output:f=>{try{const t=f.timestamp/1e6;outN++;if(t>=c.in-.001&&t<c.out&&t-lastP>=STEP){lastP=t;maxT=t;cx.drawImage(f,reg.x,reg.y,reg.w,reg.h,0,0,cw,ch);feed(off+(t-c.in))}}catch(e){err=err||e}finally{f.close()}},error:e=>{err=err||e}});
  try{dec.configure(cfg);let i=i0;
   while(i<N&&!busy.cancel&&!err){if(dts[i]>c.out+1&&pts[i]>c.out+.5)break;
@@ -3838,7 +3842,7 @@ document.addEventListener('click',async e=>{const x=e.target.closest&&e.target.c
 async function manualOpen0(){await autoSubTr({noTr:true,quiet:true});if(S.subs.length){await seek(0);gemSheet()}else toast('⚠ រក Sub ចិនមិនឃើញ — អាចកែប្រអប់ 📖 ហើយសាកម្ដងទៀត',5000)}
 setInterval(stepPaint,700);
 async function autoSubTr(o){o=o||{};if(AUTO_ST||Q.run||!S.clips.length||S.subs.length)return;AUTO_ST=true;try{await sleep(500);
-  const prev=S.asr.eng;S.asr.eng='ocr';PRETR.on=!o.noTr&&S.tr.cloud===false&&S.tr.eng!=='gemini';const ok=await runASR().finally(()=>{PRETR.on=false});S.asr.eng=prev==='auto'?'ocr':prev;if(!ok||!S.subs.length)return;
+  const prev=S.asr.eng;S.asr.eng='ocr';PRETR.on=!o.noTr&&S.tr.cloud===false&&S.tr.eng!=='gemini';ASR_FAST=!!o.noTr;const ok=await runASR().finally(()=>{PRETR.on=false;ASR_FAST=false});S.asr.eng=prev==='auto'?'ocr':prev;if(!ok||!S.subs.length)return;
   if(o.noTr){toast('✅ អាន Sub រួច',2000);return}
   const todo=S.subs.filter(x=>x.src&&!x.km);if(todo.length&&!(await translate(todo)))return;aiBackground();toast('✅ អាន Sub & បកប្រែរួច',2500);if(!o.quiet)showAct()}finally{AUTO_ST=false}}
 /* v6.7: one tap — read Sub → translate (or write a recap) → Khmer voice (Piseth / Sreymom only) → original sound off → play */
