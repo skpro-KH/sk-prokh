@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.0';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.1';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -2904,7 +2904,7 @@ async function ocrFindRegion(clip,quiet){await ocrInit();const BS=quiet?()=>{}:(
   for(const l of subLines(mk)){const cxm=(l.x+l.w/2)/SW;if(l.w<SW*.06||l.h>SH*.16||cxm<.22||cxm>.78)continue;
    const r=await ocrRecognize(cc,l.x,l.y,l.w,l.h);const txt=cleanOcr(r.text||'');if(r.conf>.6&&txt.replace(/[\s\p{P}]/gu,'').length>=2)hits.push({y:(l.y+l.h/2)/SH,y0:l.y/SH,y1:(l.y+l.h)/SH,x0:l.x/SW,x1:(l.x+l.w)/SW,txt,n})}
   /* v10.9: stop early once 5 different lines were found at the same height in 5 frames — no need to look at all 16 pictures */
-  if(n>=5){const near=hits.filter(h=>Math.abs(h.y-hits[hits.length-1].y)<.05),u=[];for(const h of near)if(!u.some(x=>sim(x,h.txt)>.6))u.push(h.txt);if(u.length>=5&&new Set(near.map(h=>h.n)).size>=5)break}}
+  if(n>=5&&!window.__NOEARLY){const near=hits.filter(h=>Math.abs(h.y-hits[hits.length-1].y)<.05),u=[];for(const h of near)if(!u.some(x=>sim(x,h.txt)>.6))u.push(h.txt);if(u.length>=5&&new Set(near.map(h=>h.n)).size>=5)break}}
  await seekEl(el,was);if(!hits.length)return null;hits.sort((a,b)=>a.y-b.y);
  const groups=[];for(const h of hits){const g=groups[groups.length-1];if(g&&h.y-g.ylast<.07){g.items.push(h);g.ylast=h.y}else groups.push({items:[h],ylast:h.y})}
  for(const g of groups){const u=[];for(const h of g.items)if(!u.some(x=>sim(x,h.txt)>.6))u.push(h.txt);g.distinct=u.length;g.frames=new Set(g.items.map(h=>h.n)).size}
@@ -2968,7 +2968,8 @@ async function ocrFastClip(c,m,reg,cw,ch,cx,feed,waitPend,flush,off,T){
  window.__fastOCR={outN,i0};flush(off+(c.out-c.in));return true}
 /* v9.8: clean-up of the lines read (shared by the normal reader and the read-ahead reader) */
 function ocrPost(segs,Tt){ let out=[];for(const s of segs){if(!s.text||s.text.replace(/[\s\p{P}\p{S}]/gu,'').length<1)continue;const l=out[out.length-1];
-  if(l&&(l.text===s.text||sim(l.text,s.text)>.72)&&s.start-l.end<.7){l.end=s.end;if(s.text.length>l.text.length){l.text=s.text;if(s.km)l.km=s.km}}else out.push({start:s.start,end:s.end,text:s.text,km:s.km||''})}
+  /* v11.1: two DIFFERENT lines that look almost the same (你好 → 你好吗) shown one after the other are both kept — each is spoken; only the same line read twice (or a short misread) is joined */
+  if(l&&(l.text===s.text||sim(l.text,s.text)>.72&&(Math.min(l.end-l.start,s.end-s.start)<.5||s.start-l.end>.15))&&s.start-l.end<.7){l.end=s.end;if(s.text.length>l.text.length){l.text=s.text;if(s.km)l.km=s.km}}else out.push({start:s.start,end:s.end,text:s.text,km:s.km||''})}
  /* drop flicker blips (a short misread between two readings of the same line) */
  out=out.filter((x,i)=>{if(x.end-x.start>=.35)return true;const a=out[i-1],b=out[i+1];if(a&&x.start-a.end<.3&&sim(a.text,x.text)>.45){a.end=Math.max(a.end,x.end);return false}if(b&&b.start-x.end<.3&&sim(b.text,x.text)>.45){b.start=Math.min(b.start,x.start);return false}return true});
  /* v6.3: Chinese video → drop lines with no Chinese at all (@user names, links, numbers) and text repeated in most lines (channel name glued to the subtitle) */
@@ -2991,8 +2992,8 @@ async function ocrReadBg(f,it){await ocrInit();const el=document.createElement('
   const cc=document.createElement('canvas');cc.width=cw;cc.height=ch;const cx=cc.getContext('2d',{willReadFrequently:true});
   const segs=[];let chain=Promise.resolve(),cur=null,pst=null,pend=0,fdt=0;
   const finish=(seg,end)=>{seg.end=end;if(seg.end-seg.start<.2||!seg.snap)return;segs.push(seg);const snap=seg.snap;seg.snap=null;pend++;chain=chain.then(()=>AUTO.stop?0:recSnap(seg,snap)).then(()=>{if(seg.text)preTrPush(seg.text)}).finally(()=>pend--)};
-  const feed=st=>{const mk=subMask(cx.getImageData(0,0,cw,ch),S.ocr.color);const on=mk.cnt>cw*ch*.0016;const sig=on?subSig(mk):null;const mid=pst==null?st:(pst+st)/2;pst=st;
-   if(!on){if(cur){finish(cur,mid);cur=null}}else if(!cur||sigDiff(cur.sig,sig)>.08){if(cur)finish(cur,mid);cur={start:mid,sig,n:0,snap:null}}else if(cur.n<4)cur.sig=sig;
+  const feed=st=>{const mk=subMask(cx.getImageData(0,0,cw,ch),S.ocr.color);const on=mk.cnt>cw*ch*(window.__ON||.0008);const sig=on?subSig(mk):null;const mid=pst==null?st:(pst+st)/2;pst=st;
+   if(!on){if(cur){finish(cur,mid);cur=null}}else if(!cur||sigDiff(cur.sig,sig)>(window.__SD||.05)){if(cur)finish(cur,mid);cur={start:mid,sig,n:0,snap:null}}else if(cur.n<4)cur.sig=sig;
    if(cur){cur.n++;if(cur.n===2||cur.n===6||cur.n===10||cur.n===16||(cur.n===1&&!cur.snap)){const lines=subLines(mk);if(lines.length){const sc=document.createElement('canvas');sc.width=cw;sc.height=ch;sc.getContext('2d').drawImage(cc,0,0);
      const sn={canvas:sc,lines};if(cur.n===1||!cur.snap)cur.snap=[sn];else if(cur.n===2&&cur.snap.length===1&&cur.snap[0].first)cur.snap=[sn];else cur.snap.push(sn);if(cur.n===1)sn.first=true}}}
    const nw=performance.now();if(nw-fdt>700){fdt=nw;say(`⚡ កំពុងអាន Sub ជាមុន ${fmt(st)} / ${fmt(T)} · ${segs.length} បន្ទាត់`,st/T*.5)}};
@@ -3012,8 +3013,8 @@ async function ocrScan0(only){await ocrInit();const GV=gvOn();
    if(GV){seg.snapBk=snap;return}pend++;chain=chain.then(()=>recSnap(seg,snap)).then(()=>{if(seg.text)preTrPush(seg.text)}).finally(()=>pend--)};
   /* v9.3: one function looks at one picture of the subtitle area (used by both readers: fast file reader and video playback) */
   const feed=st=>{const mk=subMask(cx.getImageData(0,0,cw,ch),S.ocr.color);/* v9.2: lower limits — a one-character line (嗯, 好) was taken for "no subtitle", and two different lines back-to-back looked like one line (the 2nd was never read or voiced) */
-     const on=mk.cnt>cw*ch*.0016;const sig=on?subSig(mk):null;const mid=pst==null?st:(pst+st)/2;pst=st;
-     if(!on){if(cur){finish(cur,mid);cur=null}}else if(!cur||sigDiff(cur.sig,sig)>.08){if(cur)finish(cur,mid);cur={start:mid,sig,n:0,snap:null}}else if(cur.n<4)cur.sig=sig;
+     const on=mk.cnt>cw*ch*(window.__ON||.0008);const sig=on?subSig(mk):null;const mid=pst==null?st:(pst+st)/2;pst=st;
+     if(!on){if(cur){finish(cur,mid);cur=null}}else if(!cur||sigDiff(cur.sig,sig)>(window.__SD||.05)){if(cur)finish(cur,mid);cur={start:mid,sig,n:0,snap:null}}else if(cur.n<4)cur.sig=sig;
      if(cur){cur.n++;if(cur.n===2||cur.n===6||cur.n===10||cur.n===16||(cur.n===1&&!cur.snap)){const lines=subLines(mk);if(lines.length){const sc=document.createElement('canvas');sc.width=cw;sc.height=ch;sc.getContext('2d').drawImage(cc,0,0);
        const sn={canvas:sc,lines};if(cur.n===1||!cur.snap)cur.snap=[sn];else if(cur.n===2&&cur.snap.length===1&&cur.snap[0].first)cur.snap=[sn];else cur.snap.push(sn);if(cur.n===1)sn.first=true}}}
      const nw=performance.now();if(nw-fdt>260){fdt=nw;if(!bgHidden()){P.t=st;draw();ui()}busy.set(`🔤 កំពុងអាន Subtitle លើវីដេអូ ${fmt(st)} / ${fmt(T)}\n${segs.length} បន្ទាត់`,st/T)}};

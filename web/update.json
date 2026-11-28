@@ -21,12 +21,12 @@
   ],
   "must": false
  },
- "app": "11.0",
+ "app": "11.1",
  "page": "web/app-native.html",
  "notes": [
-  "🎯 សំឡេងខ្មែរចាប់ផ្ដើមត្រង់ពេល Sub លេចឡើង — បន្ទាត់វែងនិយាយលឿនបន្តិចដើម្បីចប់មុន Sub បន្ទាប់ (មិនកាត់ពាក្យ)",
-  "🧩 Paste ពី Gemini៖ ប្រយោគខ្មែរនីមួយៗចូលត្រូវបន្ទាត់ Sub របស់វា (ពិនិត្យម៉ោង + លេខ) — លែងរំកិលទៅបន្ទាត់ជាប់គ្នា"
+  "🔤 ស្កែន Sub លែងរំលង៖ ប្រយោគ 2 ដែលស្រដៀងគ្នាបង្ហាញជាប់គ្នា (ឧ. 你好 → 你好吗) ត្រូវរក្សាទុកទាំងពីរ ហើយនិយាយទាំងពីរ",
+  "🔤 Sub អក្សរតែមួយ (嗯 了 好) និងការប្ដូរពាក្យតិចតួចនៅចុងប្រយោគ ចាប់បានច្បាស់ជាងមុន"
  ],
- "sig": "BoL6NoxVr8UgW1WuOzctLRcohhxixqO0z6Hla6sDZSsnG+dYKIQzer+CSgclhYkUyInCmMyHcWM6e+I1WgihPg==",
- "sha": "03405400c2773985c9c0a25c8afcc705580ad3301ce6cdccedf4ee192beb79a7"
+ "sig": "wrZIRUcD+h/4VW4z6hmYUmM02DN1BOT5le7jci+Zdmd1Nk6NTDki8JkepdQEj4IkJmTS52zGQLM6Twvjlftmug==",
+ "sha": "258a4b41bc9150ba18cb62a38c871c4e1fbe589014e3d4337f144c9457ee3dac"
 }
