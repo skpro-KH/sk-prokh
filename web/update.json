@@ -21,11 +21,12 @@
   ],
   "must": false
  },
- "app": "10.6.2",
+ "app": "10.7",
  "page": "web/app-native.html",
  "notes": [
-  "📱 ជួសជុល៖ អូសឡើងចុះលើទូរសព្ទបានគ្រប់កន្លែង (រួមទាំងលើវីដេអូ)"
+  "📋 Gemini៖ ប៊ូតុង «Copy ទាំងអស់តែម្ដង»",
+  "✅ Paste ពី Gemini លែង Error — អានបានគ្រប់ទម្រង់ (→, គ្មានម៉ោង, លេខរៀងឡើងវិញ, អក្សរដិត ...) ផ្គូផ្គងតាមម៉ោង"
  ],
- "sig": "g3vYn7+fuSu8tWE2ok3t8urfMAov8AGWCrynLbqBNbbCYGPEAe3mrZ4mrO6cOZZpIsM7jV5pSh05aATQ8ZgQ6w==",
- "sha": "c667360bff297d422fdbc4486bd3c80c9bb52d4d38041bad1b20ebe9e25d8ec0"
+ "sig": "yuZhSR8r2aC7p6lalM3YDxixbmgCuVflVzHmNEyvXKQkYzjDNcpw/+LFAuoORwrQeDPQdq/uv8BDhzuxp3zTiA==",
+ "sha": "4f075f562ad10cd4cafe16f408e7728caf7517481e3a0b461212b99e22e0e3d5"
 }

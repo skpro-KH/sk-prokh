@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.6.2';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='10.7';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -3759,16 +3759,26 @@ Keep EXACTLY the same SRT: the same numbers and the same timestamps, one subtitl
 IMPORTANT OUTPUT FORMAT: put the WHOLE Khmer SRT inside ONE single code block that starts with \`\`\`srt and ends with \`\`\` (so it has a Copy button). Write nothing before or after the code block.
 
 `+list.map((s,i)=>`${from+i+1}\n${srtTm(s.start)} --> ${srtTm(s.end)}\n${(prepSrc(s.src)||s.src).replace(/\s*\n\s*/g,' ')}`).join('\n\n')+'\n'}
-function gemParse(t,L){const kd=x=>x.replace(/[០-៩]/g,d=>'០១២៣៤៥៦៧៨៩'.indexOf(d));t=kd(String(t));
- if(/-->/.test(t)){const m=new Map(),ln=t.replace(/\r/g,'').split('\n');let num=null,cur=null;
-  const put=()=>{if(cur&&cur.txt.trim()){let k=cur.num;if(L&&(!k||!L[k-1]||Math.abs(L[k-1].start-cur.st)>1.5)){let bi=-1,bd=1;L.forEach((s,i)=>{const d=Math.abs(s.start-cur.st);if(d<bd){bd=d;bi=i}});if(bi>=0)k=bi+1}if(k)m.set(k,cur.txt.replace(/<[^>]+>|\*+/g,'').trim())}cur=null};
-  for(const raw of ln){const l=raw.trim();if(/^```/.test(l))continue;const tm=l.match(/(\d+:\d+:\d+[,.]\d+)\s*-->\s*(\d+:\d+:\d+[,.]\d+)/);
-   if(tm){put();cur={num,st:parseT(tm[1]),txt:''};num=null;continue}
-   if(/^\d{1,5}$/.test(l)){if(cur&&cur.txt)put();num=+l;continue}
-   if(!l){if(cur&&cur.txt)put();continue}if(cur)cur.txt+=(cur.txt?' ':'')+l}put();return m}
+/* v10.7: tolerant reader for whatever Gemini sends back — → / -> / – > arrows, missing hours (01:02,500), "." or ":" before ms, number and time on one line,
+   full-width ：，, invisible characters, **bold**, ```srt fences, Khmer digits, re-numbered parts (matched by TIME first), plain "N. text" lists */
+function gemParse(t,L){const kd=x=>x.replace(/[០-៩]/g,d=>'០១២៣៤៥៦៧៨៩'.indexOf(d));
+ t=kd(String(t)).replace(/\r/g,'').replace(/[​-‍⁠﻿­]/g,'').replace(/ /g,' ').replace(/：/g,':').replace(/，/g,',').replace(/\s*(?:-{1,2}>|→|⟶|–>|—>|=>|-\s->)\s*/g,' --> ');
+ const TM=/((?:\d{1,2}:)?\d{1,2}:\d{1,2}(?:[,.:]\d{1,3})?)\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{1,2}(?:[,.:]\d{1,3})?)/;
+ const tsec=x=>{const p=x.replace(/[,.](\d{1,3})$/,(m,ms)=>'.'+ms.padEnd(3,'0')).split(':');if(p.length===4){p[2]=p[2]+'.'+p.pop()}return p.map(Number).reduce((a,b)=>a*60+b,0)};
+ const clean=x=>x.replace(/<[^>]+>/g,'').replace(/\*\*|__|`/g,'').replace(/^\s*[-•>]+\s*/,'').trim();
+ if(TM.test(t)){const blocks=[];let cur=null,num=null;
+  for(const raw of t.split('\n')){let l=raw.trim();if(/^```/.test(l)||/^(srt|SRT)$/.test(l))continue;l=l.replace(/^\*+|\*+$/g,'').trim();
+   const tm=l.match(TM);if(tm){const pre=l.slice(0,tm.index).replace(/[^\d]/g,'');if(cur)blocks.push(cur);cur={num:pre?+pre:num,st:tsec(tm[1]),txt:clean(l.slice(tm.index+tm[0].length))};num=null;continue}
+   if(/^\d{1,5}\.?$/.test(l)){if(cur&&cur.txt){blocks.push(cur);cur=null}num=+l.replace('.','');continue}
+   if(!l){if(cur&&cur.txt){blocks.push(cur);cur=null}continue}if(cur){const c=clean(l);if(c)cur.txt+=(cur.txt?' ':'')+c}}
+  if(cur)blocks.push(cur);const m=new Map();if(!L){blocks.forEach((b,i)=>{if(b.txt)m.set(b.num||i+1,b.txt)});return m}
+  /* match by time: nearest original line (≤1.2 s), each original line used once; else fall back to the number */
+  const used=new Set(),byStart=L.map((s,i)=>[s.start,i]).sort((a,b)=>a[0]-b[0]);
+  const near=st=>{let lo=0,hi=byStart.length-1;while(lo<hi){const md=(lo+hi)>>1;if(byStart[md][0]<st)lo=md+1;else hi=md}let best=-1,bd=1.21;for(let j=Math.max(0,lo-3);j<=Math.min(byStart.length-1,lo+3);j++){const d=Math.abs(byStart[j][0]-st);if(d<bd&&!used.has(byStart[j][1])){bd=d;best=byStart[j][1]}}return best};
+  for(const b of blocks){if(!b.txt)continue;let i=near(b.st);if(i<0&&b.num&&L[b.num-1]&&!used.has(b.num-1))i=b.num-1;if(i>=0){used.add(i);m.set(i+1,b.txt)}}return m}
  const m=new Map();let last=null;
- for(const raw of t.replace(/\r/g,'').split('\n')){const l=raw.trim().replace(/^[-*•>\s]+/,'');if(!l||/^```/.test(l))continue;const x=l.match(/^\**\s*(\d{1,5})\s*\**\s*[\.\)\:：、\-–]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
-  if(x){last=+x[1];m.set(last,x[2].replace(/\*+/g,'').trim())}else if(last!=null&&/[ក-៿]/.test(l))m.set(last,(m.get(last)+' '+l.replace(/\*+/g,'')).trim())}return m}
+ for(const raw of t.split('\n')){const l=raw.trim().replace(/^[-*•>\s]+/,'');if(!l||/^```/.test(l))continue;const x=l.match(/^\**\s*(\d{1,5})\s*\**\s*[\.\)\:、\-–]\s*(?:\[[^\]]*\]\s*)?(.*)$/);
+  if(x){last=+x[1];m.set(last,clean(x[2]))}else if(last!=null&&/[ក-៿]/.test(l))m.set(last,(m.get(last)+' '+clean(l)).trim())}return m}
 async function gemCopy(t){try{if(window.DubNative&&DubNative.copy){DubNative.copy(t);return true}}catch(e){}try{await navigator.clipboard.writeText(t);return true}catch(e){}
  try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(e){return false}}
 function gemSheet(){const L=S.subs.filter(s=>s.src&&s.src.trim());
@@ -3777,17 +3787,17 @@ function gemSheet(){const L=S.subs.filter(s=>s.src&&s.src.trim());
  const parts=[];for(let i=0;i<L.length;i+=GMP.part)parts.push([i,L.slice(i,i+GMP.part)]);const done=()=>L.filter(s=>s.km&&/[ក-៿]/.test(s.km)).length;
  sheet(`<h4>🤖 Gemini — Copy SRT ចិន → Paste SRT ខ្មែរ</h4>
   <div class="note" style="line-height:1.7">① ចុច <b>📋 Copy</b> → ② ចុច <b>🌐 បើក Gemini</b> ហើយ Paste (Ctrl+V) → Enter<br>③ Gemini ឆ្លើយក្នុង <b>ប្រអប់មួយ</b> → ចុចប៊ូតុង <b>📋 Copy</b> នៅជ្រុងខាងលើស្ដាំនៃប្រអប់នោះ → ④ Paste ក្នុងប្រអប់ខាងក្រោម → ⑤ <b>🔊 បង្កើតសំឡេងខ្មែរ</b>${parts.length>1?`<br>ℹ Sub វែង — ចែកជា ${parts.length} ផ្នែក: ធ្វើម្ដងមួយផ្នែក (Paste ផ្នែកនីមួយៗតាមលំដាប់ក៏បាន)`:''}</div>
-  <div class="row" style="flex-wrap:wrap;gap:6px">${parts.map(([i,p],k)=>`<button class="btn" data-gp="${k}">📋 Copy SRT ចិន${parts.length>1?` ${k+1}/${parts.length} (${i+1}–${i+p.length})`:` (${L.length} បន្ទាត់)`}</button>`).join('')}<button class="btn g" id="gmOpen">🌐 បើក Gemini</button><button class="btn g" id="gmZh">⬇ ទាញយក SRT ចិន</button><button class="btn g" id="gmFile">📂 បើក .srt ខ្មែរ</button></div>
+  <div class="row" style="flex-wrap:wrap;gap:6px">${parts.length>1?`<button class="btn r" id="gmAll" style="font-weight:800">📋 Copy ទាំងអស់តែម្ដង (${L.length} បន្ទាត់)</button>`:''}${parts.map(([i,p],k)=>`<button class="btn" data-gp="${k}">📋 Copy SRT ចិន${parts.length>1?` ${k+1}/${parts.length} (${i+1}–${i+p.length})`:` (${L.length} បន្ទាត់)`}</button>`).join('')}<button class="btn g" id="gmOpen">🌐 បើក Gemini</button><button class="btn g" id="gmZh">⬇ ទាញយក SRT ចិន</button><button class="btn g" id="gmFile">📂 បើក .srt ខ្មែរ</button></div>
   <textarea id="gmIn" rows="7" placeholder="Paste SRT ខ្មែរពី Gemini នៅទីនេះ…&#10;1&#10;00:00:01,000 --> 00:00:03,000&#10;អត្ថបទខ្មែរ…" style="width:100%;margin-top:10px;box-sizing:border-box;font-size:14px"></textarea>
   <div class="note" id="gmInfo">✅ មានខ្មែររួច ${done()}/${L.length} បន្ទាត់</div>
   <div class="row" style="gap:6px"><button class="btn" id="gmApply" style="flex:1">✅ ដាក់ការបកប្រែ</button><button class="btn r" id="gmVoice" style="flex:1"${done()?'':' disabled'}>🔊 បង្កើតសំឡេងខ្មែរ</button></div>`);
  $$('[data-gp]').forEach(b=>b.onclick=async()=>{const[i,p]=parts[+b.dataset.gp];const ok=await gemCopy(gemPrompt(p,i));if(ok)STEPX.copied=true;toast(ok?`📋 Copy រួច (${p.length} បន្ទាត់) — ទៅ Paste ក្នុង Gemini`:'✕ Copy មិនបាន',3000);if(ok)b.textContent='✓ '+b.textContent.replace(/^✓ /,'')});
  $('#gmOpen').onclick=()=>{const u='https://gemini.google.com/app';try{DubNative.openUrl?DubNative.openUrl(u):window.open(u,'_blank','noopener')}catch(e){window.open(u,'_blank')}};
  const apply=()=>{const m=gemParse($('#gmIn').value,L);let n=0;m.forEach((t,k)=>{const sb=L[k-1];if(sb&&t&&/[ក-៿]/.test(t)){sb.km=postKm(t,sb);sb.err='';n++}});
-  if(!m.size){toast('✕ រក SRT មិនឃើញ — Copy ចម្លើយ Gemini ទាំងមូល (មានលេខ និងម៉ោង -->)',4500);return 0}
+  if(!m.size){$('#gmInfo').innerHTML='ℹ មិនទាន់ឃើញ SRT ខ្មែរ — Paste ចម្លើយ Gemini (មានលេខ និងម៉ោង) ម្ដងទៀត';return 0}
   subChanged();try{renderSubs()}catch(e){}const miss=L.map((s,i)=>(!s.km||!/[ក-៿]/.test(s.km))?i+1:0).filter(Boolean);
   $('#gmInfo').innerHTML=`✅ ដាក់ ${n} បន្ទាត់ · មានខ្មែររួច ${L.length-miss.length}/${L.length}`+(miss.length?`<br>⚠ នៅខ្វះ: ${miss.slice(0,25).join(', ')}${miss.length>25?' …':''} ${miss.length<=L.length/2?'— ខ្វះតិចតួច: App នឹងបកប្រែដោយ Google ពេលបង្កើតសំឡេង':''}`:' 🎉');$('#gmVoice').disabled=false;$('#gmIn').value='';buzz(20);return n};
- $('#gmApply').onclick=apply;$('#gmZh').onclick=()=>{const nm=((S.clips[0]&&S.clips[0].m.name)||'video').replace(/\.[^.]+$/,'');shareOrDownload(new File([L.map((x,i)=>`${i+1}\n${srtTm(x.start)} --> ${srtTm(x.end)}\n${(prepSrc(x.src)||x.src).replace(/\s*\n\s*/g,' ')}\n`).join('\n')],nm+'_chinese.srt',{type:'text/plain'}))};$('#gmFile').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.srt,.txt,text/plain';i.onchange=async()=>{const f=i.files[0];if(!f)return;$('#gmIn').value=await f.text();apply()};i.click()};$('#gmIn').addEventListener('paste',()=>setTimeout(()=>{if($('#gmIn').value.trim().length>10)apply()},60));
+ $('#gmApply').onclick=apply;if($('#gmAll'))$('#gmAll').onclick=async()=>{const ok=await gemCopy(gemPrompt(L,0));if(ok)STEPX.copied=true;toast(ok?`📋 Copy ទាំងអស់រួច (${L.length} បន្ទាត់) — Paste ក្នុង Gemini · បើ Gemini ឈប់ពាក់កណ្ដាល សរសេរ «continue» ឲ្យវាបន្ត`:'✕ Copy មិនបាន',5000);if(ok)$('#gmAll').textContent='✓ '+$('#gmAll').textContent.replace(/^✓ /,'')};$('#gmZh').onclick=()=>{const nm=((S.clips[0]&&S.clips[0].m.name)||'video').replace(/\.[^.]+$/,'');shareOrDownload(new File([L.map((x,i)=>`${i+1}\n${srtTm(x.start)} --> ${srtTm(x.end)}\n${(prepSrc(x.src)||x.src).replace(/\s*\n\s*/g,' ')}\n`).join('\n')],nm+'_chinese.srt',{type:'text/plain'}))};$('#gmFile').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.srt,.txt,text/plain';i.onchange=async()=>{const f=i.files[0];if(!f)return;$('#gmIn').value=await f.text();apply()};i.click()};$('#gmIn').addEventListener('paste',()=>setTimeout(()=>{if($('#gmIn').value.trim().length>10)apply()},60));
  $('#gmVoice').onclick=async()=>{if($('#gmIn').value.trim())apply();closeSheet();if(GMP.wait){const w=GMP.wait;GMP.wait=null;w();return}try{castPick(FLOW.cast||'simple');setMode(FLOW.orig||'mute');subChanged()}catch(e){}const ok=await genAll();if(ok!==false){await seek(0);toast('✅ សំឡេងខ្មែររួច — ចុច ▶ ស្ដាប់ ហើយ ⬇ ទាញយក ពេលចង់',5000);try{showAct()}catch(e){}}}}
 function gemWait(it){return new Promise(res=>{GMP.wait=res;if(it)it.msg='⏸ រង់ចាំ Gemini — Copy Sub → Paste ខ្មែរ (ចុច 🤖 Gemini)';auPaint();gemSheet()})}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#gemBtn'))gemSheet()});
