@@ -21,13 +21,13 @@
   ],
   "must": false
  },
- "app": "11.2",
+ "app": "11.3",
  "page": "web/app-native.html",
  "notes": [
-  "🩺 ប៊ូតុងថ្មី ⑦ «ពិនិត្យ Sync»៖ បង្ហាញបន្ទាត់ណាគ្មានសំឡេង / ចាប់ផ្ដើមយឺត / និយាយលើស Sub — ចុចទៅមើលត្រង់នោះ ឬ ⚡ ធ្វើឲ្យទាន់ម្ដងទៀត",
-  "📋 Copy របាយការណ៍ Sync ផ្ញើឲ្យអ្នកជួយពិនិត្យ",
-  "⏩ សំឡេងបញ្ចប់ពេល Sub នៅលើអេក្រង់ — មិននិយាយយូរក្រោយ Sub បាត់"
+  "⚡ ថ្មី៖ Gemini AI ឥតគិតថ្លៃ ក្នុង App — ចុចម្ដងគត់ បកប្រែគ្រប់បន្ទាត់ + បង្កើតសំឡេង Auto (មិនបាច់ Copy/Paste)",
+  "🔷 ភ្ជាប់ Gmail ម្ដងគត់ (Key ឥតគិតថ្លៃពី Google AI Studio) — Key រក្សាទុកតែក្នុងឧបករណ៍របស់អ្នក",
+  "🎯 ប្រយោគខ្មែរនីមួយៗដាក់ត្រូវលេខបន្ទាត់ — មិនរំកិល មិនរំលង"
  ],
- "sig": "g+7uRynXVnZhUGH6Zk9/qMTNNhAxZiEkXRtsTaBqOE+TN1XSB0rtDsBvgOEJyIULmb776HdIiVmO/ctMX3I8BA==",
- "sha": "a5e904a9b57f13d4ad48f0305eacf0984ed0aa9b9a231723cd8d4d32828b3756"
+ "sig": "0Zw8Id1xoGBfYK1iycR4HPhl/1FBdLXSeAnaBfkzgWIARS3dyUaMd51E/XXbd+VBU1bIwhxMUEC04iKFqe+VGw==",
+ "sha": "4576d8887dc90c040c08a2e326e1645cbfc0eca9a063919d3b6f53f35edb0c37"
 }
