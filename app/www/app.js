@@ -1,14 +1,10 @@
-/* ច្រៀង AI — mobile app (Capacitor WebView, no build step) */
+/* ច្រៀង AI v2 — works on the phone: SK ProKH licence login, on-device music, AI Khmer voice, karaoke recording */
 (() => {
   'use strict';
-
-  // ---------- setup ----------
   const Cap = window.Capacitor;
   const isNative = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
-  // Native plugins (registered by name; methods are forwarded to the Android side)
   const reg = window.capacitorExports && window.capacitorExports.registerPlugin;
-  const P = isNative && reg ? Object.fromEntries(['App', 'Filesystem', 'Share', 'StatusBar', 'SplashScreen'].map((n) => [n, reg(n)])) : {};
-  const API = (isNative || !location.protocol.startsWith('http') ? (window.APP_CONFIG || {}).API_BASE || '' : '').replace(/\/$/, '');
+  const P = isNative && reg ? Object.fromEntries(['App', 'Filesystem', 'Share', 'StatusBar', 'SplashScreen', 'Clipboard'].map((n) => [n, reg(n)])) : {};
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -18,646 +14,425 @@
     get: (k, d) => { try { const v = localStorage.getItem('ch_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
     set: (k, v) => { try { localStorage.setItem('ch_' + k, JSON.stringify(v)); } catch {} },
   };
-
+  const STY = () => Object.entries(Music.STYLES).map(([key, s]) => ({ key, km: s.km, emoji: s.emoji }));
   const S = {
-    token: store.get('token', ''),
-    user: null,
-    cfg: { styles: [], packages: [], cost: { song: 10, voice: 12, cover: 12, art: 2 }, currency: 'USD' },
-    tab: 'create',
-    songs: [],
-    form: store.get('form', { title: '', lyrics: '', style: 'kantrum', vocal: 'f', extra: '', instrumental: false }),
-    voice: { mode: 'voice', title: '', lyrics: '', style: 'remix', blob: null, name: '', url: '' },
-    busy: false,
+    lic: null, tab: 'create', songs: [],
+    form: store.get('form', { title: '', lyrics: '', style: 'kantrum', voice: 'f', bpm: 0 }),
+    kara: { title: '', lyrics: '', style: 'pop', inst: null, vocal: null, lat: store.get('lat', 0.12) },
   };
-
-  // ---------- api ----------
-  async function api(path, opts = {}) {
-    const headers = opts.headers || {};
-    if (S.token) headers.Authorization = 'Bearer ' + S.token;
-    if (opts.json) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
-    let r;
-    try {
-      r = await fetch(API + path, { method: opts.method || (opts.body ? 'POST' : 'GET'), headers, body: opts.body });
-    } catch {
-      throw new Error('មិនអាចភ្ជាប់ទៅ server បានទេ — សូមពិនិត្យអ៊ីនធឺណិត');
-    }
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && S.token) { logout(); }
-    if (!r.ok) { const e = new Error(j.error || 'មានបញ្ហា (' + r.status + ')'); e.status = r.status; throw e; }
-    if (j.user) { S.user = j.user; paintCredits(); }
-    return j;
-  }
 
   function toast(msg, err) {
     $$('.toast').forEach((t) => t.remove());
-    const t = document.createElement('div');
-    t.className = 'toast' + (err ? ' err' : '');
-    t.textContent = msg;
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), 3200);
+    const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
+    document.body.appendChild(t); setTimeout(() => t.remove(), 3400);
   }
-  const fail = (e) => {
-    if (e && e.status === 402) { toast('Credit មិនគ្រប់ — សូមបញ្ចូលបន្ថែម 💰', true); go('credits'); return; }
-    toast((e && e.message) || 'មានបញ្ហា', true);
+  const busy = {
+    el: null,
+    show(msg) { if (!this.el) { this.el = document.createElement('div'); this.el.className = 'busy'; this.el.innerHTML = `<div class="ring" style="--p:0"><b>0%</b></div><div class="msg"></div><div class="eq">${'<b></b>'.repeat(9)}</div><p class="sub" style="margin-top:14px">សូមកុំបិទកម្មវិធី…</p>`; document.body.appendChild(this.el); } this.set(0, msg); },
+    set(p, msg) { if (!this.el) return; const pc = Math.round(Math.max(0, Math.min(1, p)) * 100); $('.ring', this.el).style.setProperty('--p', pc); $('.ring b', this.el).textContent = pc + '%'; if (msg) $('.msg', this.el).textContent = msg; },
+    hide() { this.el && this.el.remove(); this.el = null; },
   };
+  const tick = () => new Promise((r) => setTimeout(r, 30));
 
-  // ---------- auth ----------
-  function logout() { S.token = ''; S.user = null; store.set('token', ''); renderAuth(); }
-
-  function renderAuth(mode = 'login') {
+  // ---------- licence ----------
+  async function renderLicense(err) {
+    const dev = await License.deviceShort();
     $('#app').innerHTML = `
       <div class="auth view">
-        <div class="hero">
-          <div class="logo">🎙️</div>
+        <div class="hero"><div class="logo">🎙️</div>
           <h2>ច្រៀង <span style="background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent">AI</span></h2>
-          <p class="sub" style="margin-top:6px">សរសេរទំនុកច្រៀង → AI ច្រៀង និងបង្កើតភ្លេងដូចពិតៗ</p>
+          <p class="sub" style="margin-top:6px">សរសេរទំនុក → បានបទចម្រៀងពេញ មានភ្លេង និងសំឡេងច្រៀង</p></div>
+        <div class="card">
+          <div class="label">🔐 បញ្ចូល License Key</div>
+          <textarea class="input keybox" id="k" placeholder="SK-XXXXXX-XXXXXX-..." autocapitalize="characters" spellcheck="false"></textarea>
+          <div class="row" style="margin-top:10px"><button class="btn ghost" id="kp">📋 បិទភ្ជាប់</button><button class="btn primary" id="kgo">✓ ធ្វើឲ្យសកម្ម</button></div>
+          ${err ? `<p style="color:var(--bad);text-align:center;margin:10px 0 0">${esc(err)}</p>` : ''}
+          <div class="sub" style="margin:14px 0 6px">Device ID របស់អ្នក (ផ្ញើទៅ Admin ពេលទិញ Key):</div>
+          <div class="devbox"><span style="flex:1">${dev}</span><button class="btn ghost" id="kd" style="width:auto;padding:6px 12px">📋</button></div>
         </div>
-        <div class="stack">
-          ${mode === 'register' ? '<input class="input" id="a-name" placeholder="ឈ្មោះរបស់អ្នក" autocomplete="name">' : ''}
-          <input class="input" id="a-phone" type="tel" inputmode="tel" placeholder="លេខទូរសព្ទ (ឧ. 012345678)" autocomplete="tel">
-          <input class="input" id="a-pass" type="password" placeholder="ពាក្យសម្ងាត់ (យ៉ាងតិច ៦ តួ)" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}">
-          <button class="btn primary" id="a-go">${mode === 'register' ? 'បង្កើតគណនី 🎁' : 'ចូលគណនី'}</button>
-        </div>
-        <a class="link" id="a-sw">${mode === 'register' ? 'មានគណនីរួចហើយ? ចូលនៅទីនេះ' : 'មិនទាន់មានគណនី? ចុះឈ្មោះ — ទទួល Credit ឥតគិតថ្លៃ'}</a>
+        <a class="btn gold" href="${License.TG_URL}" target="_blank" style="text-decoration:none">✈ ទិញ / សុំ Key — @wang_linkh</a>
       </div>`;
-    $('#a-sw').onclick = () => renderAuth(mode === 'register' ? 'login' : 'register');
-    $('#a-go').onclick = async () => {
-      const btn = $('#a-go');
-      btn.disabled = true;
-      try {
-        const j = await api('/api/auth/' + mode, { json: { phone: $('#a-phone').value, password: $('#a-pass').value, name: $('#a-name')?.value } });
-        S.token = j.token; store.set('token', j.token);
-        if (mode === 'register' && S.cfg.freeCredits) toast(`🎁 អ្នកទទួលបាន ${kmNum(S.cfg.freeCredits)} Credit ឥតគិតថ្លៃ!`);
-        boot();
-      } catch (e) { fail(e); btn.disabled = false; }
+    $('#kp').onclick = async () => { try { $('#k').value = await navigator.clipboard.readText(); } catch { toast('សូមចុចសង្កត់ក្នុងប្រអប់ ហើយជ្រើស Paste', true); } };
+    $('#kd').onclick = () => copy(dev);
+    $('#kgo').onclick = async () => {
+      const b = $('#kgo'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>';
+      const r = await License.activate($('#k').value);
+      if (!r.ok) return renderLicense(r.err);
+      toast('✅ License សកម្មហើយ!'); boot();
     };
   }
+  async function copy(t) { try { await navigator.clipboard.writeText(t); toast('📋 បានចម្លង'); } catch { toast(t); } }
 
   // ---------- shell ----------
   function shell() {
     $('#app').innerHTML = `
       <div class="topbar">
-        <div class="brand"><div class="logo">🎙️</div><div>ច្រៀង AI<small>បង្កើតបទចម្រៀងដោយ AI</small></div></div>
-        <button class="credit-pill" id="cp"><span class="coin">₵</span><span id="cp-n">0</span><span class="plus">+</span></button>
+        <div class="brand"><div class="logo">🎙️</div><div>ច្រៀង AI<small>បង្កើតបទចម្រៀងលើទូរសព្ទ</small></div></div>
+        <button class="credit-pill" id="lp" style="color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1)">🔐 <span>${S.lic.exp ? new Date(S.lic.exp - 1).toLocaleDateString('km-KH') : 'គ្មានកំណត់'}</span></button>
       </div>
       <main id="main"></main>
       <nav class="tabs">
         <button data-t="create"><span class="ic">✍️</span>បង្កើត</button>
-        <button data-t="voice"><span class="ic">🎤</span>សំឡេងខ្ញុំ</button>
+        <button data-t="kara"><span class="ic">🎤</span>ច្រៀងខ្លួនឯង</button>
         <button data-t="library"><span class="ic">🎵</span>បទរបស់ខ្ញុំ</button>
-        <button data-t="credits"><span class="ic">💰</span>Credit</button>
+        <button data-t="settings"><span class="ic">⚙️</span>ការកំណត់</button>
       </nav>`;
-    $('#cp').onclick = () => go('credits');
+    $('#lp').onclick = () => go('settings');
     $$('.tabs button').forEach((b) => (b.onclick = () => go(b.dataset.t)));
-    paintCredits();
   }
-  function paintCredits() { const n = $('#cp-n'); if (n && S.user) n.textContent = S.user.credits; const b = $('#bal-n'); if (b && S.user) b.textContent = S.user.credits; }
-
   function go(tab) {
     S.tab = tab;
     $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
-    const m = $('#main');
-    m.scrollTop = 0;
-    ({ create: viewCreate, voice: viewVoice, library: viewLibrary, credits: viewCredits })[tab](m);
+    const m = $('#main'); m.scrollTop = 0;
+    ({ create: viewCreate, kara: viewKara, library: viewLibrary, settings: viewSettings })[tab](m);
   }
+  const chips = (sel) => `<div class="styles">${STY().map((s) => `<button class="style-chip ${s.key === sel ? 'on' : ''}" data-k="${s.key}"><span class="e">${s.emoji}</span>${esc(s.km)}</button>`).join('')}</div>`;
+  const bindChips = (root, cb) => $$('.style-chip', root).forEach((c) => (c.onclick = () => { $$('.style-chip', root).forEach((x) => x.classList.remove('on')); c.classList.add('on'); cb(c.dataset.k); }));
 
-  const styleChips = (sel) =>
-    `<div class="styles">${S.cfg.styles.map((s) => `<button class="style-chip ${s.key === sel ? 'on' : ''}" data-k="${s.key}"><span class="e">${s.emoji}</span>${esc(s.km)}</button>`).join('')}</div>`;
-  function bindChips(root, cb) {
-    $$('.style-chip', root).forEach((c) => (c.onclick = () => { $$('.style-chip', root).forEach((x) => x.classList.remove('on')); c.classList.add('on'); cb(c.dataset.k); }));
-  }
-
-  const SAMPLE = `[Intro]
-
-[Verse]
-រាត្រីនេះមេឃភ្លឺពន្លឺខែ
-បងនឹកអូនរាល់ថ្ងៃមិនដែលភ្លេច
-ខ្យល់រំភើយបក់មកទាំងល្ងាចព្រឹក
-នាំក្លិនផ្កាម្លិះនឹកដល់ស្រីល្អ
+  const SAMPLE = `[Verse]
+រាត្រីនេះ មេឃភ្លឺ ពន្លឺខែ
+បងនឹកអូន រាល់ថ្ងៃ មិនដែលភ្លេច
+ខ្យល់រំភើយ បក់មក ទាំងល្ងាចព្រឹក
+នាំក្លិនផ្កា ម្លិះ នឹកដល់ស្រីល្អ
 
 [Chorus]
-អូនអើយអូន ចិត្តបងនៅតែស្មោះ
-ទោះឆ្ងាយប៉ុណ្ណា បេះដូងនៅជាប់អូន
-រាំលេងជាមួយគ្នា ក្រោមពន្លឺខែរះ
-សន្យាថាយើងពីរ នឹងមិនបែកគ្នា
+អូនអើយអូន ចិត្តបង នៅតែស្មោះ
+ទោះឆ្ងាយ ប៉ុណ្ណា បេះដូង នៅជាប់អូន
+រាំលេង ជាមួយគ្នា ក្រោមពន្លឺខែ
+សន្យាថា យើងពីរ មិនបែកគ្នា
 
 [Bridge]
-ឱ ឱ ឱ... ស្នេហ៍យើងភ្លឺដូចផ្កាយ
+ឱ ស្នេហ៍យើង ភ្លឺដូចផ្កាយ
 
 [Chorus]
-អូនអើយអូន ចិត្តបងនៅតែស្មោះ
-ទោះឆ្ងាយប៉ុណ្ណា បេះដូងនៅជាប់អូន
+អូនអើយអូន ចិត្តបង នៅតែស្មោះ
+ទោះឆ្ងាយ ប៉ុណ្ណា បេះដូង នៅជាប់អូន`;
 
-[Outro]`;
+  const lyricBox = (id, val, h) => `
+    <textarea class="textarea" id="${id}" maxlength="4000" style="${h ? 'min-height:' + h + 'px' : ''}" placeholder="សរសេរទំនុកច្រៀង…&#10;ដកឃ្លា (space) រវាងឃ្លានីមួយៗ ដើម្បីឲ្យច្រៀងត្រូវចង្វាក់">${esc(val)}</textarea>
+    <div class="tagbar">${['Verse', 'Chorus', 'Bridge'].map((t) => `<button data-tag="${t}">[${t}]</button>`).join('')}<button data-sample="1">📝 ឧទាហរណ៍</button></div>`;
+  function bindLyrics(root, ta, onChange, onSample) {
+    $$('[data-tag]', root).forEach((b) => (b.onclick = () => { const ins = (ta.selectionStart > 0 && ta.value[ta.selectionStart - 1] !== '\n' ? '\n\n' : '') + `[${b.dataset.tag}]\n`; ta.setRangeText(ins, ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); onChange(ta.value); }));
+    $('[data-sample]', root).onclick = () => { if (!ta.value.trim() || confirm('ជំនួសទំនុកបច្ចុប្បន្ន?')) { ta.value = SAMPLE; onChange(ta.value); onSample && onSample(); } };
+    ta.oninput = () => onChange(ta.value);
+  }
 
   // ---------- CREATE ----------
   function viewCreate(m) {
-    const f = S.form;
+    const f = S.form, st = Music.STYLES[f.style] || Music.STYLES.pop;
     m.innerHTML = `<div class="view">
       <h1>សរសេរទំនុក <span class="g">AI ច្រៀងឲ្យ</span></h1>
-      <p class="sub">បទពេញ ២ ជម្រើស មានអ្នកច្រៀង និងភ្លេងដូចពិត ក្នុងរយៈពេលប្រហែល ១-៣ នាទី</p>
-      <div class="card">
-        <div class="label">ចំណងជើងបទ</div>
-        <input class="input" id="c-title" maxlength="80" placeholder="ឧ. ផ្កាយព្រឹកនៃក្តីស្នេហ៍" value="${esc(f.title)}">
-      </div>
-      <div class="card ${f.instrumental ? 'hidden' : ''}" id="lyr-card">
-        <div class="label">ទំនុកច្រៀង (ប៉ារ៉ូល) <span class="hint" id="c-count">${kmNum(f.lyrics.length)}/៥០០០</span></div>
-        <textarea class="textarea" id="c-lyrics" maxlength="5000" placeholder="សរសេរទំនុកច្រៀងរបស់អ្នកនៅទីនេះ…&#10;&#10;ប្រើ [Verse] [Chorus] ដើម្បីកំណត់វគ្គ">${esc(f.lyrics)}</textarea>
-        <div class="tagbar">
-          ${['Intro', 'Verse', 'Pre-Chorus', 'Chorus', 'Bridge', 'Outro'].map((t) => `<button data-tag="${t}">[${t}]</button>`).join('')}
-          <button id="c-sample">📝 ឧទាហរណ៍</button>
+      <p class="sub">ភ្លេងបង្កើតលើទូរសព្ទផ្ទាល់ · សំឡេងច្រៀង AI ខ្មែរ (ប្រុស/ស្រី)</p>
+      <div class="card"><div class="label">ចំណងជើងបទ</div><input class="input" id="c-title" maxlength="60" placeholder="ឧ. ពន្លឺខែនៃស្នេហ៍" value="${esc(f.title)}"></div>
+      <div class="card" id="lyr-card" ${f.voice === 'none' ? 'hidden' : ''}><div class="label">ទំនុកច្រៀង</div>${lyricBox('c-lyrics', f.lyrics)}</div>
+      <div class="card"><div class="label">ចង្វាក់ភ្លេង</div>${chips(f.style)}
+        <div class="label" style="margin-top:14px">ល្បឿន <span class="hint" id="bpm-v">${f.bpm || st.bpm} BPM</span></div>
+        <input type="range" class="slider" id="c-bpm" min="60" max="160" value="${f.bpm || st.bpm}"></div>
+      <div class="card"><div class="label">អ្នកច្រៀង</div>
+        <div class="seg" id="c-voice">
+          <button data-v="f" class="${f.voice === 'f' ? 'on' : ''}">👩 AI ស្រី</button>
+          <button data-v="m" class="${f.voice === 'm' ? 'on' : ''}">👨 AI ប្រុស</button>
+          <button data-v="none" class="${f.voice === 'none' ? 'on' : ''}">🎹 ភ្លេងសុទ្ធ</button>
         </div>
-      </div>
-      <div class="card">
-        <div class="label">ចង្វាក់ភ្លេង <span class="hint">ជ្រើសរើស ១</span></div>
-        ${styleChips(f.style)}
-        <input class="input" id="c-extra" style="margin-top:10px" maxlength="300" placeholder="បន្ថែម (English): ឧ. fast, female duet, saxophone" value="${esc(f.extra)}">
-      </div>
-      <div class="card">
-        <div class="label">អ្នកច្រៀង</div>
-        <div class="seg" id="c-vocal">
-          <button data-v="f" class="${!f.instrumental && f.vocal === 'f' ? 'on' : ''}">👩 សំឡេងស្រី</button>
-          <button data-v="m" class="${!f.instrumental && f.vocal === 'm' ? 'on' : ''}">👨 សំឡេងប្រុស</button>
-          <button data-v="i" class="${f.instrumental ? 'on' : ''}">🎹 ភ្លេងសុទ្ធ</button>
-        </div>
-      </div>
-      <button class="btn primary" id="c-go">✨ បង្កើតបទចម្រៀង <span class="cost">₵ ${S.cfg.cost.song}</span></button>
-      <p class="sub" style="text-align:center;margin-top:10px">បើបង្កើតមិនបាន Credit នឹងត្រូវប្រគល់ជូនវិញដោយស្វ័យប្រវត្តិ</p>
+        <p class="sub" style="margin:10px 0 0;font-size:12px">💡 ចង់បានសំឡេងច្រៀងពិតៗ? ប្រើផ្ទាំង «🎤 ច្រៀងខ្លួនឯង»</p></div>
+      <button class="btn primary" id="c-go">✨ បង្កើតបទចម្រៀង</button>
     </div>`;
     const save = () => store.set('form', S.form);
-    const ta = $('#c-lyrics');
     $('#c-title').oninput = (e) => { f.title = e.target.value; save(); };
-    ta.oninput = () => { f.lyrics = ta.value; $('#c-count').textContent = kmNum(ta.value.length) + '/៥០០០'; save(); };
-    $('#c-extra').oninput = (e) => { f.extra = e.target.value; save(); };
-    $$('[data-tag]', m).forEach((b) => (b.onclick = () => {
-      const ins = (ta.selectionStart > 0 && ta.value[ta.selectionStart - 1] !== '\n' ? '\n\n' : '') + `[${b.dataset.tag}]\n`;
-      ta.setRangeText(ins, ta.selectionStart, ta.selectionEnd, 'end'); ta.focus(); ta.oninput();
-    }));
-    $('#c-sample').onclick = () => { if (!ta.value.trim() || confirm('ជំនួសទំនុកបច្ចុប្បន្ន?')) { ta.value = SAMPLE; ta.oninput(); if (!f.title) { f.title = 'ពន្លឺខែនៃស្នេហ៍'; $('#c-title').value = f.title; save(); } } };
-    bindChips(m, (k) => { f.style = k; save(); });
-    $$('#c-vocal button').forEach((b) => (b.onclick = () => {
-      $$('#c-vocal button').forEach((x) => x.classList.remove('on')); b.classList.add('on');
-      f.instrumental = b.dataset.v === 'i'; if (!f.instrumental) f.vocal = b.dataset.v;
-      $('#lyr-card').classList.toggle('hidden', f.instrumental); save();
-    }));
-    $('#c-go').onclick = async () => {
-      const btn = $('#c-go');
-      if (!f.title.trim()) return toast('សូមដាក់ចំណងជើងបទ', true);
-      if (!f.instrumental && f.lyrics.trim().length < 10) return toast('សូមសរសេរទំនុកច្រៀង', true);
-      btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> កំពុងផ្ញើទៅ AI…';
-      try {
-        const j = await api('/api/songs', { json: { title: f.title, lyrics: f.lyrics, style: f.style, extraStyle: f.extra, vocalGender: f.instrumental ? null : f.vocal, instrumental: f.instrumental } });
-        S.songs.unshift(j.song);
-        toast('🎶 AI កំពុងនិពន្ធបទរបស់អ្នក…');
-        go('library'); startPoll();
-      } catch (e) { fail(e); btn.disabled = false; btn.innerHTML = `✨ បង្កើតបទចម្រៀង <span class="cost">₵ ${S.cfg.cost.song}</span>`; }
-    };
+    bindLyrics(m, $('#c-lyrics'), (v) => { f.lyrics = v; save(); }, () => { if (!f.title) { f.title = 'ពន្លឺខែនៃស្នេហ៍'; $('#c-title').value = f.title; save(); } });
+    bindChips(m, (k) => { f.style = k; f.bpm = 0; save(); const b = Music.STYLES[k].bpm; $('#c-bpm').value = b; $('#bpm-v').textContent = b + ' BPM'; });
+    $('#c-bpm').oninput = (e) => { f.bpm = +e.target.value; $('#bpm-v').textContent = f.bpm + ' BPM'; save(); };
+    $$('#c-voice button').forEach((b) => (b.onclick = () => { $$('#c-voice button').forEach((x) => x.classList.remove('on')); b.classList.add('on'); f.voice = b.dataset.v; $('#lyr-card').hidden = f.voice === 'none'; save(); }));
+    $('#c-go').onclick = () => createSong({ ...f });
   }
 
-  // ---------- MY VOICE ----------
-  const rec = { stream: null, mr: null, chunks: [], ctx: null, an: null, raf: 0, t0: 0, tick: 0 };
-
-  function viewVoice(m) {
-    const v = S.voice;
-    const cost = v.mode === 'cover' ? S.cfg.cost.cover : S.cfg.cost.voice;
-    m.innerHTML = `<div class="view">
-      <h1>ដាក់<span class="g">សំឡេងខ្លួនឯង</span></h1>
-      <p class="sub">ថតសំឡេងច្រៀងរបស់អ្នក ឬជ្រើសឯកសារ — AI នឹងបង្កើតភ្លេងជុំវិញសំឡេងអ្នក ឬរីមិចជាចង្វាក់ថ្មី</p>
-      <div class="seg" id="v-mode" style="margin-bottom:14px">
-        <button data-m="voice" class="${v.mode === 'voice' ? 'on' : ''}">🎤 សំឡេងខ្ញុំ + ភ្លេង AI</button>
-        <button data-m="cover" class="${v.mode === 'cover' ? 'on' : ''}">🔁 រីមិចបទ / Cover</button>
-      </div>
-      <div class="card">
-        <div class="rec-wrap">
-          <button class="rec-btn" id="v-rec">🎙️</button>
-          <div class="rec-time" id="v-time">0:00</div>
-          <div class="meter" id="v-meter">${'<i></i>'.repeat(24)}</div>
-          <div class="sub" id="v-hint" style="margin:6px 0 0;text-align:center">${v.mode === 'voice' ? 'ចុចដើម្បីថត — ច្រៀងឲ្យច្បាស់ ក្នុងកន្លែងស្ងាត់ (ប្រើកាសល្អជាង)' : 'ថត ឬជ្រើសបទដែលចង់រីមិច (អតិបរមា ៨ នាទី)'}</div>
-        </div>
-        <label class="file-pick">📁 ឬជ្រើសឯកសារសំឡេងពីទូរសព្ទ<input type="file" id="v-file" accept="audio/*,video/mp4" hidden></label>
-        <div id="v-prev">${v.url ? `<div class="sub" style="margin:12px 0 0">✅ ${esc(v.name)}</div><audio class="preview" controls src="${v.url}"></audio>` : ''}</div>
-      </div>
-      <div class="card">
-        <div class="label">ចំណងជើងបទ</div>
-        <input class="input" id="v-title" maxlength="80" placeholder="ឧ. បទរបស់ខ្ញុំ" value="${esc(v.title)}">
-      </div>
-      <div class="card">
-        <div class="label">ចង្វាក់ភ្លេងដែលចង់បាន</div>
-        ${styleChips(v.style)}
-      </div>
-      <div class="card">
-        <div class="label">ទំនុកច្រៀង <span class="hint">ស្រេចចិត្ត — ជួយ AI ឲ្យត្រូវពាក្យ</span></div>
-        <textarea class="textarea" id="v-lyrics" style="min-height:110px" maxlength="5000" placeholder="ទំនុកដែលអ្នកច្រៀង…">${esc(v.lyrics)}</textarea>
-      </div>
-      <button class="btn primary" id="v-go" ${v.blob ? '' : 'disabled'}>🚀 បង្កើតបទ <span class="cost">₵ ${cost}</span></button>
-    </div>`;
-    $$('#v-mode button').forEach((b) => (b.onclick = () => { v.mode = b.dataset.m; viewVoice(m); }));
-    $('#v-title').oninput = (e) => (v.title = e.target.value);
-    $('#v-lyrics').oninput = (e) => (v.lyrics = e.target.value);
-    bindChips(m, (k) => (v.style = k));
-    $('#v-file').onchange = (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (file.size > 25 * 1024 * 1024) return toast('ឯកសារធំពេក (អតិបរមា 25MB)', true);
-      setVoiceBlob(file, file.name);
-    };
-    $('#v-rec').onclick = () => (rec.mr && rec.mr.state === 'recording' ? stopRec() : startRec());
-    $('#v-go').onclick = submitVoice;
-  }
-
-  function setVoiceBlob(blob, name) {
-    const v = S.voice;
-    if (v.url) URL.revokeObjectURL(v.url);
-    v.blob = blob; v.name = name; v.url = URL.createObjectURL(blob);
-    if (S.tab === 'voice') {
-      $('#v-prev').innerHTML = `<div class="sub" style="margin:12px 0 0">✅ ${esc(name)}</div><audio class="preview" controls src="${v.url}"></audio>`;
-      $('#v-go').disabled = false;
-    }
-  }
-
-  async function startRec() {
+  async function createSong(f) {
+    if (!f.title.trim()) return toast('សូមដាក់ចំណងជើងបទ', true);
+    if (f.voice !== 'none' && f.lyrics.trim().length < 6) return toast('សូមសរសេរទំនុកច្រៀង', true);
+    busy.show('កំពុងរៀបចំ…');
     try {
-      rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    } catch {
-      return toast('សូមអនុញ្ញាតឲ្យប្រើមីក្រូហ្វូន (Settings → Apps → ច្រៀង AI → Permissions)', true);
-    }
+      await tick();
+      const comp = await Compose.compose({ title: f.title, lyrics: f.lyrics, style: f.style, voice: f.voice, bpm: f.bpm || 0 }, (p) => busy.set(p, '🎤 AI កំពុងច្រៀង…'));
+      busy.set(0.5, '🥁 កំពុងលេងភ្លេង…'); await tick();
+      const buf = await Music.render(comp.P, comp.sections, comp.vocals, (p) => busy.set(0.5 + p * 0.35));
+      await finishSong({ title: f.title, lyrics: f.voice === 'none' ? '' : f.lyrics, style: f.style, kind: f.voice === 'none' ? 'inst' : 'ai-' + f.voice, bpm: comp.P.bpm, lineTimes: comp.lineTimes }, buf, 0.72);
+    } catch (e) { busy.hide(); console.error(e); toast(e.message || 'មានបញ្ហា', true); }
+  }
+
+  async function finishSong(meta, buf, from) {
+    busy.set(from, '💿 កំពុងរក្សាជា MP3…'); await tick();
+    const mp3 = await Compose.toMp3(buf, (p) => busy.set(from + p * (0.97 - from)));
+    busy.set(0.98, '🎨 កំពុងគូររូបក្រប…'); await tick();
+    const cover = Compose.art(meta.title, meta.style, 0);
+    const song = { id: 's' + Date.now(), created: Date.now(), duration: buf.duration, cover, artSeed: 0, mp3, ...meta };
+    await Compose.store.put(song);
+    S.songs.unshift(song);
+    busy.hide();
+    toast('🎉 បទ «' + meta.title + '» រួចរាល់!');
+    go('library'); openPlayer(song);
+  }
+
+  // ---------- KARAOKE (your own voice) ----------
+  const rec = { stream: null, mr: null, chunks: [], ctx: null, src: null, t0: 0, raf: 0, recStart: 0, beatStart: 0 };
+  function viewKara(m) {
+    const k = S.kara;
+    m.innerHTML = `<div class="view">
+      <h1>ច្រៀង<span class="g">ខ្លួនឯង</span></h1>
+      <p class="sub">ទូរសព្ទលេងភ្លេង + បង្ហាញទំនុក → អ្នកច្រៀង → បានបទពេញមានសំឡេងរបស់អ្នក</p>
+      <div class="card"><div class="step-h"><i>១</i>ទំនុក & ចង្វាក់</div>
+        <input class="input" id="k-title" maxlength="60" placeholder="ចំណងជើងបទ" value="${esc(k.title)}" style="margin-bottom:10px">
+        ${lyricBox('k-lyrics', k.lyrics, 130)}
+        <div style="margin-top:12px">${chips(k.style)}</div>
+        <button class="btn ghost" id="k-prep" style="margin-top:12px">🎼 រៀបចំភ្លេង</button></div>
+      <div class="card ${k.inst ? '' : 'hidden'}" id="k-rec-card"><div class="step-h"><i>២</i>ថតសំឡេង</div>
+        <div class="note-box">🎧 សូមពាក់កាស ដើម្បីកុំឲ្យភ្លេងចូលមីក្រូហ្វូន។ ចុច 🎙️ → ភ្លេងចាប់ផ្តើម → ច្រៀងតាមឃ្លាដែលភ្លឺ</div>
+        <div class="rec-wrap"><button class="rec-btn" id="k-rec" style="margin-top:18px">🎙️</button><div class="rec-time" id="k-time">0:00</div></div>
+        <div class="lyr-live" id="k-live"></div>
+        <label class="file-pick">📁 ឬជ្រើសឯកសារសំឡេងច្រៀងដែលមានស្រាប់<input type="file" id="k-file" accept="audio/*" hidden></label></div>
+      <div class="card ${k.vocal ? '' : 'hidden'}" id="k-mix-card"><div class="step-h"><i>៣</i>លាយ & រក្សាទុក</div>
+        <div class="label">កែសំឡេងឲ្យត្រូវចង្វាក់ <span class="hint" id="k-lat-v">${Math.round(k.lat * 1000)} ms</span></div>
+        <input type="range" class="slider" id="k-lat" min="-200" max="500" step="10" value="${Math.round(k.lat * 1000)}">
+        <p class="sub" style="font-size:12px;margin:6px 0 12px">បើសំឡេងយឺតជាងភ្លេង → បង្កើនលេខ · បើលឿនជាង → បន្ថយ</p>
+        <button class="btn primary" id="k-mix">💿 លាយបទ & រក្សាទុក</button></div>
+    </div>`;
+    $('#k-title').oninput = (e) => (k.title = e.target.value);
+    bindLyrics(m, $('#k-lyrics'), (v) => { k.lyrics = v; k.inst = null; }, () => { if (!k.title) { k.title = 'ពន្លឺខែនៃស្នេហ៍'; $('#k-title').value = k.title; } });
+    bindChips(m, (x) => { k.style = x; k.inst = null; });
+    $('#k-prep').onclick = prepKara;
+    $('#k-rec').onclick = () => (rec.mr && rec.mr.state === 'recording' ? stopKara() : startKara());
+    $('#k-file').onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      try { const ac = new AudioContext(); k.vocal = await ac.decodeAudioData(await file.arrayBuffer()); k.vocalOffset = 0; ac.close(); $('#k-mix-card').classList.remove('hidden'); toast('✅ បានបញ្ចូលសំឡេង'); }
+      catch { toast('អានឯកសារនេះមិនបាន', true); }
+    };
+    $('#k-lat').oninput = (e) => { k.lat = +e.target.value / 1000; store.set('lat', k.lat); $('#k-lat-v').textContent = e.target.value + ' ms'; };
+    $('#k-mix').onclick = mixKara;
+    if (k.inst) paintLive(-1);
+  }
+  async function prepKara() {
+    const k = S.kara;
+    if (!k.title.trim()) return toast('សូមដាក់ចំណងជើង', true);
+    if (k.lyrics.trim().length < 6) return toast('សូមសរសេរទំនុក', true);
+    busy.show('🥁 កំពុងរៀបចំភ្លេង…');
+    try {
+      await tick();
+      k.comp = await Compose.compose({ title: k.title, lyrics: k.lyrics, style: k.style, voice: 'me' });
+      k.inst = await Music.render(k.comp.P, k.comp.sections, [], (p) => busy.set(p));
+      busy.hide();
+      $('#k-rec-card').classList.remove('hidden'); paintLive(-1);
+      $('#k-rec-card').scrollIntoView({ behavior: 'smooth' });
+      toast('✅ ភ្លេងរួចរាល់ — ចុច 🎙️ ដើម្បីថត');
+    } catch (e) { busy.hide(); toast(e.message, true); }
+  }
+  function paintLive(cur) {
+    const el = $('#k-live'); if (!el || !S.kara.comp) return;
+    let last = '';
+    el.innerHTML = S.kara.comp.lineTimes.map((l, i) => { const h = l.type !== last ? `<div class="sec">— ${l.type.toUpperCase()} —</div>` : ''; last = l.type; return h + `<div data-i="${i}" class="${i === cur ? 'on' : ''}">${esc(l.text)}</div>`; }).join('');
+    const on = $('.on', el); if (on) el.scrollTop += on.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientHeight / 2 + on.clientHeight / 2;
+  }
+  async function startKara() {
+    const k = S.kara;
+    try { rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch { return toast('សូមអនុញ្ញាតឲ្យប្រើមីក្រូហ្វូន (Settings → Apps → ច្រៀង AI → Permissions)', true); }
+    rec.ctx = new AudioContext();
     rec.chunks = [];
-    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
     rec.mr = new MediaRecorder(rec.stream, type ? { mimeType: type } : undefined);
     rec.mr.ondataavailable = (e) => e.data.size && rec.chunks.push(e.data);
-    rec.mr.onstop = finishRec;
-    rec.mr.start(500);
-    rec.ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = rec.ctx.createMediaStreamSource(rec.stream);
-    rec.an = rec.ctx.createAnalyser(); rec.an.fftSize = 64; src.connect(rec.an);
-    const data = new Uint8Array(rec.an.frequencyBinCount);
-    rec.t0 = Date.now();
-    $('#v-rec').classList.add('on'); $('#v-rec').textContent = '⏹';
-    const bars = $$('#v-meter i');
+    rec.mr.onstop = endKara;
+    await new Promise((res) => { rec.mr.onstart = res; rec.mr.start(250); });
+    rec.recStart = performance.now();
+    rec.src = rec.ctx.createBufferSource(); rec.src.buffer = k.inst; rec.src.connect(rec.ctx.destination);
+    const when = rec.ctx.currentTime + 0.25;
+    rec.src.start(when);
+    rec.beatStart = rec.recStart + 250;
+    rec.src.onended = () => stopKara();
+    $('#k-rec').classList.add('on'); $('#k-rec').textContent = '⏹';
+    const lines = k.comp.lineTimes; let cur = -2;
     const loop = () => {
-      rec.an.getByteFrequencyData(data);
-      bars.forEach((b, i) => (b.style.height = 4 + (data[i % data.length] / 255) * 36 + 'px'));
-      const el = $('#v-time'); if (el) el.textContent = fmtT((Date.now() - rec.t0) / 1000);
-      if (Date.now() - rec.t0 > 4 * 60 * 1000) return stopRec();
+      const t = rec.ctx.currentTime - when;
+      $('#k-time').textContent = fmtT(t) + ' / ' + fmtT(k.inst.duration);
+      let i = -1; for (let j = 0; j < lines.length; j++) if (t >= lines[j].t - 0.3) i = j;
+      if (i !== cur) { cur = i; paintLive(i); }
       rec.raf = requestAnimationFrame(loop);
     };
     loop();
   }
-  function stopRec() {
+  function stopKara() {
     cancelAnimationFrame(rec.raf);
+    try { rec.src && rec.src.stop(); } catch {}
     if (rec.mr && rec.mr.state !== 'inactive') rec.mr.stop();
     rec.stream && rec.stream.getTracks().forEach((t) => t.stop());
-    const b = $('#v-rec'); if (b) { b.classList.remove('on'); b.textContent = '🎙️'; }
-    $$('#v-meter i').forEach((x) => (x.style.height = '4px'));
+    const b = $('#k-rec'); if (b) { b.classList.remove('on'); b.textContent = '🎙️'; }
   }
-  async function finishRec() {
-    const raw = new Blob(rec.chunks, { type: rec.mr.mimeType || 'audio/webm' });
-    const secs = (Date.now() - rec.t0) / 1000;
-    if (secs < 6) { rec.ctx && rec.ctx.close(); return toast('ថតយ៉ាងតិច ៦ វិនាទី', true); }
-    // Convert to WAV so the AI service accepts it everywhere
+  async function endKara() {
+    const k = S.kara;
+    const blob = new Blob(rec.chunks, { type: rec.mr.mimeType || 'audio/webm' });
     try {
-      const buf = await rec.ctx.decodeAudioData(await raw.arrayBuffer());
-      setVoiceBlob(toWav(buf, 32000), `recording-${fmtT(secs).replace(':', 'm')}s.wav`);
-    } catch {
-      setVoiceBlob(raw, 'recording.' + (raw.type.includes('mp4') ? 'm4a' : 'webm'));
-    }
-    rec.ctx && rec.ctx.close();
+      k.vocal = await rec.ctx.decodeAudioData(await blob.arrayBuffer());
+      k.vocalOffset = (rec.beatStart - rec.recStart) / 1000; // beat started this long after the recording began
+      $('#k-mix-card').classList.remove('hidden');
+      $('#k-mix-card').scrollIntoView({ behavior: 'smooth' });
+      toast('✅ ថតរួច — ចុច «លាយបទ & រក្សាទុក»');
+    } catch { toast('អានសំឡេងដែលថតមិនបាន', true); }
+    rec.ctx.close();
   }
-  function toWav(buf, rate) {
-    // mixdown to mono + resample (linear) + 16-bit PCM
-    const ch = buf.numberOfChannels, len = buf.length, src = new Float32Array(len);
-    for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) src[i] += d[i] / ch; }
-    const ratio = buf.sampleRate / rate, outLen = Math.floor(len / ratio), out = new Int16Array(outLen);
-    let peak = 0; for (let i = 0; i < len; i++) peak = Math.max(peak, Math.abs(src[i]));
-    const gain = peak > 0 && peak < 0.5 ? 0.9 / peak : 1; // gentle normalise of quiet recordings
-    for (let i = 0; i < outLen; i++) {
-      const p = i * ratio, i0 = Math.floor(p), f = p - i0, s = (src[i0] * (1 - f) + (src[i0 + 1] || 0) * f) * gain;
-      out[i] = Math.max(-1, Math.min(1, s)) * 0x7fff;
-    }
-    const v = new DataView(new ArrayBuffer(44));
-    const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-    w(0, 'RIFF'); v.setUint32(4, 36 + out.byteLength, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, out.byteLength, true);
-    return new Blob([v, out], { type: 'audio/wav' });
-  }
-
-  async function submitVoice() {
-    const v = S.voice;
-    if (!v.blob) return toast('សូមថតសំឡេង ឬជ្រើសឯកសារ', true);
-    const btn = $('#v-go');
-    btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> កំពុងបញ្ជូនសំឡេង…';
+  async function mixKara() {
+    const k = S.kara;
+    if (!k.vocal) return toast('សូមថតសំឡេងសិន', true);
+    busy.show('🎚️ កំពុងលាយសំឡេង…');
     try {
-      const fd = new FormData();
-      fd.append('audio', v.blob, v.name || 'voice.wav');
-      fd.append('mode', v.mode); fd.append('title', v.title); fd.append('lyrics', v.lyrics); fd.append('style', v.style);
-      const j = await api('/api/songs/voice', { body: fd });
-      S.songs.unshift(j.song);
-      toast('🎶 AI កំពុងបង្កើតភ្លេងជុំវិញសំឡេងអ្នក…');
-      S.voice = { ...v, blob: null, url: '', name: '' };
-      go('library'); startPoll();
-    } catch (e) { fail(e); btn.disabled = false; btn.textContent = '🚀 ព្យាយាមម្តងទៀត'; }
+      await tick();
+      const vocals = [{ buffer: k.vocal, time: -((k.vocalOffset || 0) + k.lat), gain: 1.1 }];
+      const buf = await Music.render(k.comp.P, k.comp.sections, vocals, (p) => busy.set(p * 0.6));
+      await finishSong({ title: k.title, lyrics: k.lyrics, style: k.style, kind: 'me', bpm: k.comp.P.bpm, lineTimes: k.comp.lineTimes }, buf, 0.6);
+    } catch (e) { busy.hide(); toast(e.message, true); }
   }
 
   // ---------- LIBRARY ----------
-  const KIND = { lyrics: '✍️ ទំនុក', voice: '🎤 សំឡេងខ្ញុំ', cover: '🔁 រីមិច' };
-  const styleName = (k) => (S.cfg.styles.find((s) => s.key === k) || {}).km || '';
-  function statusBadge(s) {
-    if (s.status === 'done') return '<span class="badge ok">✓ រួចរាល់</span>';
-    if (s.status === 'failed') return '<span class="badge bad">✕ បរាជ័យ</span>';
-    if (s.status === 'partial') return '<span class="badge wait">▶ អាចស្តាប់បាន…</span>';
-    return '<span class="badge wait">⏳ កំពុងបង្កើត…</span>';
-  }
+  const KIND = { 'ai-f': '👩 AI ស្រី', 'ai-m': '👨 AI ប្រុស', inst: '🎹 ភ្លេងសុទ្ធ', me: '🎤 សំឡេងខ្ញុំ' };
   function viewLibrary(m) {
     if (!S.songs.length) {
       m.innerHTML = `<div class="view empty"><div class="big">🎼</div><p>មិនទាន់មានបទនៅឡើយ</p><button class="btn primary" id="l-new" style="max-width:260px;margin:0 auto">✨ បង្កើតបទដំបូង</button></div>`;
-      $('#l-new').onclick = () => go('create');
-      return;
+      $('#l-new').onclick = () => go('create'); return;
     }
-    m.innerHTML = `<div class="view"><h1>បទ<span class="g">របស់ខ្ញុំ</span></h1><p class="sub">${kmNum(S.songs.length)} បទ</p>
-      ${S.songs.map((s) => {
-        const wait = s.status === 'generating';
-        return `<div class="song" data-id="${s.id}">
-          <div class="cv" style="${s.cover_url ? `background-image:url('${esc(s.cover_url)}')` : ''}">${wait ? '<div class="gen-anim"><b></b><b></b><b></b><b></b></div>' : ''}</div>
-          <div class="meta"><div class="t">${esc(s.title)}</div>
-            <div class="s">${KIND[s.kind] || ''} · ${esc(styleName(s.style_key))}</div>
-            <div style="margin-top:3px">${statusBadge(s)}</div>
-            ${s.error ? `<div class="s" style="color:var(--bad)">${esc(s.error)}</div>` : ''}</div>
-          ${s.tracks.length ? '<button class="play-mini">▶</button>' : ''}
-        </div>`;
-      }).join('')}</div>`;
-    $$('.song', m).forEach((el) => (el.onclick = () => {
-      const s = S.songs.find((x) => x.id === el.dataset.id);
-      if (s && s.tracks.length) openPlayer(s);
-      else if (s && s.status === 'failed') { if (confirm('លុបបទនេះ?')) api('/api/songs/' + s.id, { method: 'DELETE' }).then(() => { S.songs = S.songs.filter((x) => x !== s); go('library'); }); }
-      else toast('⏳ AI នៅកំពុងបង្កើត… សូមរង់ចាំបន្តិច');
-    }));
-  }
-
-  let pollT = 0;
-  function startPoll() {
-    clearTimeout(pollT);
-    const pending = () => S.songs.some((s) => s.status === 'generating' || s.status === 'partial');
-    if (!pending()) return;
-    pollT = setTimeout(async () => {
-      try {
-        const j = await api('/api/songs');
-        const before = S.songs.filter((s) => s.status !== 'done').map((s) => s.id);
-        S.songs = j.songs;
-        S.songs.filter((s) => s.status === 'done' && before.includes(s.id)).forEach((s) => toast(`🎉 បទ «${s.title}» រួចរាល់ហើយ!`));
-        if (S.tab === 'library') viewLibrary($('#main'));
-        if (S.player && S.player.song) { const ns = S.songs.find((x) => x.id === S.player.song.id); if (ns) refreshPlayer(ns); }
-      } catch {}
-      startPoll();
-    }, 6000);
+    m.innerHTML = `<div class="view"><h1>បទ<span class="g">របស់ខ្ញុំ</span></h1><p class="sub">${kmNum(S.songs.length)} បទ · រក្សាទុកក្នុងទូរសព្ទ</p>
+      ${S.songs.map((s) => `<div class="song" data-id="${s.id}"><div class="cv" style="background-image:url('${s.cover}')"></div>
+        <div class="meta"><div class="t">${esc(s.title)}</div><div class="s">${KIND[s.kind] || ''} · ${esc((Music.STYLES[s.style] || {}).km || '')}</div><div class="s">${fmtT(s.duration)}</div></div>
+        <button class="play-mini">▶</button></div>`).join('')}</div>`;
+    $$('.song', m).forEach((el) => (el.onclick = () => openPlayer(S.songs.find((x) => x.id === el.dataset.id))));
   }
 
   // ---------- PLAYER ----------
-  S.player = null;
+  let PL = null;
   function openPlayer(song) {
     closePlayer();
-    const el = document.createElement('div');
-    el.className = 'player';
-    el.innerHTML = `
-      <div class="blur-bg"></div>
-      <div class="inner">
-        <div class="p-top"><button class="icon-btn" id="p-x">⌄</button><div class="sub" style="margin:0">${KIND[song.kind] || ''}</div><button class="icon-btn" id="p-del">🗑</button></div>
-        <div class="vinyl-wrap"><div class="vinyl-glow"></div><div class="vinyl"><div class="art"></div><div class="hole"></div></div></div>
-        <div class="p-title">${esc(song.title)}</div>
-        <div class="p-style">${esc(styleName(song.style_key))}</div>
-        <div class="viz">${'<i></i>'.repeat(32)}</div>
-        <input type="range" class="seek" min="0" max="1000" value="0">
-        <div class="times"><span id="p-cur">0:00</span><span id="p-dur">0:00</span></div>
-        <div class="ctrls"><button class="icon-btn" id="p-back">⏪</button><button class="big-play" id="p-play">▶</button><button class="icon-btn" id="p-fwd">⏩</button></div>
-        <div class="vers"></div>
-        <div class="p-wait hidden">⏳ កំពុងបញ្ចប់គុណភាពខ្ពស់…</div>
-        <div class="actions">
-          <button id="p-dl"><span>⬇️</span>ទាញយក</button>
-          <button id="p-share"><span>📤</span>ចែករំលែក</button>
-          <button id="p-art"><span>🎨</span>រូបក្រប ₵${S.cfg.cost.art}</button>
-          <button id="p-again"><span>🔁</span>បង្កើតម្តងទៀត</button>
-        </div>
-        ${song.lyrics ? `<div class="lyrics">${esc(song.lyrics).replace(/\[([^\]]+)\]/g, '<span class="sec">— $1 —</span>')}</div>` : ''}
-      </div>`;
+    const el = document.createElement('div'); el.className = 'player';
+    el.innerHTML = `<div class="blur-bg"></div><div class="inner">
+      <div class="p-top"><button class="icon-btn" id="p-x">⌄</button><div class="sub" style="margin:0">${KIND[song.kind] || ''}</div><button class="icon-btn" id="p-del">🗑</button></div>
+      <div class="vinyl-wrap"><div class="vinyl-glow"></div><div class="vinyl"><div class="art"></div><div class="hole"></div></div></div>
+      <div class="p-title">${esc(song.title)}</div><div class="p-style">${esc((Music.STYLES[song.style] || {}).emoji || '')} ${esc((Music.STYLES[song.style] || {}).km || '')} · ${song.bpm || ''} BPM</div>
+      <div class="viz">${'<i></i>'.repeat(32)}</div>
+      <input type="range" class="seek" min="0" max="1000" value="0">
+      <div class="times"><span id="p-cur">0:00</span><span>${fmtT(song.duration)}</span></div>
+      <div class="ctrls"><button class="icon-btn" id="p-back">⏪</button><button class="big-play" id="p-play">▶</button><button class="icon-btn" id="p-fwd">⏩</button></div>
+      <div class="actions"><button id="p-dl"><span>⬇️</span>ទាញយក</button><button id="p-share"><span>📤</span>ចែករំលែក</button><button id="p-art"><span>🎨</span>រូបក្របថ្មី</button><button id="p-again"><span>🔁</span>ធ្វើម្តងទៀត</button></div>
+      ${song.lineTimes && song.lineTimes.length ? `<div class="lyr-live" id="p-lyr" style="max-height:260px">${song.lineTimes.map((l, i) => `<div data-i="${i}">${esc(l.text)}</div>`).join('')}</div>` : ''}
+    </div>`;
     document.body.appendChild(el);
-    const audio = new Audio();
-    audio.preload = 'auto';
-    S.player = { el, audio, song, idx: 0, raf: 0, h: new Array(32).fill(6) };
-
-    $('#p-x', el).onclick = closePlayer;
-    $('#p-play', el).onclick = () => (audio.paused ? audio.play().catch(() => toast('ចាក់មិនបាន', true)) : audio.pause());
-    $('#p-back', el).onclick = () => (audio.currentTime = Math.max(0, audio.currentTime - 10));
-    $('#p-fwd', el).onclick = () => (audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 10));
+    const audio = new Audio(); const url = URL.createObjectURL(song.mp3); audio.src = url;
+    PL = { el, audio, song, url, raf: 0, ac: null, an: null, h: new Array(32).fill(6), cur: -1 };
+    const setArt = () => { $('.art', el).style.backgroundImage = `url('${song.cover}')`; $('.blur-bg', el).style.backgroundImage = `url('${song.cover}')`; };
+    setArt();
     const seek = $('.seek', el);
-    seek.oninput = () => audio.duration && (audio.currentTime = (seek.value / 1000) * audio.duration);
-    audio.ontimeupdate = () => { if (audio.duration) seek.value = (audio.currentTime / audio.duration) * 1000; $('#p-cur', el).textContent = fmtT(audio.currentTime); };
-    audio.onloadedmetadata = () => ($('#p-dur', el).textContent = fmtT(isFinite(audio.duration) ? audio.duration : S.player.song.tracks[S.player.idx]?.duration));
+    $('#p-x', el).onclick = closePlayer;
+    $('#p-play', el).onclick = () => { if (!PL.ac) initAnalyser(); audio.paused ? audio.play() : audio.pause(); };
+    $('#p-back', el).onclick = () => (audio.currentTime = Math.max(0, audio.currentTime - 10));
+    $('#p-fwd', el).onclick = () => (audio.currentTime = Math.min(song.duration, audio.currentTime + 10));
+    seek.oninput = () => (audio.currentTime = (seek.value / 1000) * song.duration);
+    audio.ontimeupdate = () => { if (!PL) return; seek.value = (audio.currentTime / song.duration) * 1000; $('#p-cur', el).textContent = fmtT(audio.currentTime); lyricSync(); };
     audio.onplay = () => { el.classList.add('playing'); $('#p-play', el).textContent = '❚❚'; };
     audio.onpause = () => { el.classList.remove('playing'); $('#p-play', el).textContent = '▶'; };
-    audio.onended = () => { if (S.player.idx < S.player.song.tracks.length - 1) { pickTrack(S.player.idx + 1, true); } };
-    $('#p-dl', el).onclick = () => download();
-    $('#p-share', el).onclick = () => share();
-    $('#p-art', el).onclick = () => makeArt();
-    $('#p-again', el).onclick = () => {
-      const s = S.player.song;
-      if (s.kind === 'lyrics') { S.form = { ...S.form, title: s.title, lyrics: s.lyrics || '', style: s.style_key || S.form.style }; store.set('form', S.form); closePlayer(); go('create'); }
-      else { closePlayer(); go('voice'); }
-    };
-    $('#p-del', el).onclick = async () => {
-      if (!confirm('លុបបទនេះ?')) return;
-      await api('/api/songs/' + song.id, { method: 'DELETE' }).catch(fail);
-      S.songs = S.songs.filter((x) => x.id !== song.id); closePlayer(); go('library');
-    };
-    refreshPlayer(song, true);
+    $('#p-dl', el).onclick = () => saveSong(song);
+    $('#p-share', el).onclick = () => shareSong(song);
+    $('#p-art', el).onclick = async () => { song.artSeed = (song.artSeed || 0) + 1; song.cover = Compose.art(song.title, song.style, song.artSeed); setArt(); await Compose.store.put(song); if (S.tab === 'library') viewLibrary($('#main')); toast('🎨 រូបក្របថ្មី'); };
+    $('#p-again', el).onclick = () => { if (song.kind === 'me') { S.kara = { ...S.kara, title: song.title, lyrics: song.lyrics, style: song.style, inst: null, vocal: null }; closePlayer(); go('kara'); } else { S.form = { ...S.form, title: song.title, lyrics: song.lyrics || S.form.lyrics, style: song.style, voice: song.kind === 'inst' ? 'none' : song.kind.slice(3) }; store.set('form', S.form); closePlayer(); go('create'); } };
+    $('#p-del', el).onclick = async () => { if (!confirm('លុបបទនេះ?')) return; await Compose.store.del(song.id); S.songs = S.songs.filter((x) => x.id !== song.id); closePlayer(); go('library'); };
     vizLoop();
+    initAnalyser(); audio.play().catch(() => {});
   }
-  function refreshPlayer(song, first) {
-    const p = S.player; if (!p) return;
-    p.song = song;
-    const cover = song.cover_url || song.tracks[0]?.image_url || '';
-    $('.art', p.el).style.backgroundImage = cover ? `url('${cover}')` : 'var(--grad)';
-    $('.blur-bg', p.el).style.backgroundImage = cover ? `url('${cover}')` : 'none';
-    $('.vers', p.el).innerHTML = song.tracks.map((_, i) => `<button class="${i === p.idx ? 'on' : ''}" data-i="${i}">ជម្រើស ${kmNum(i + 1)}</button>`).join('');
-    $$('.vers button', p.el).forEach((b) => (b.onclick = () => pickTrack(+b.dataset.i, true)));
-    $('.p-wait', p.el).classList.toggle('hidden', song.status !== 'partial');
-    if (first) pickTrack(0, false);
-    else if (song.status === 'done' && p.audio.paused && p.usingStream) pickTrack(p.idx, false); // upgrade stream → final mp3
+  function initAnalyser() {
+    try { PL.ac = new AudioContext(); const src = PL.ac.createMediaElementSource(PL.audio); PL.an = PL.ac.createAnalyser(); PL.an.fftSize = 128; PL.an.smoothingTimeConstant = 0.7; src.connect(PL.an); PL.an.connect(PL.ac.destination); PL.data = new Uint8Array(PL.an.frequencyBinCount); } catch {}
   }
-  function pickTrack(i, play) {
-    const p = S.player, t = p.song.tracks[i]; if (!t) return;
-    p.idx = i;
-    const src = t.audio_url || t.stream_audio_url;
-    p.usingStream = !t.audio_url;
-    const wasT = p.audio.src === src ? p.audio.currentTime : 0;
-    p.audio.src = src; p.audio.currentTime = wasT;
-    $$('.vers button', p.el).forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
-    if (play) p.audio.play().catch(() => {});
+  function lyricSync() {
+    if (!PL) return;
+    const box = $('#p-lyr', PL.el); if (!box) return;
+    const t = PL.audio.currentTime, L = PL.song.lineTimes; let i = -1;
+    for (let j = 0; j < L.length; j++) if (t >= L[j].t - 0.2) i = j;
+    if (i === PL.cur) return; PL.cur = i;
+    $$('div', box).forEach((d) => d.classList.toggle('on', +d.dataset.i === i));
+    const on = $('.on', box); if (on) box.scrollTop += on.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 2 + on.clientHeight / 2;
   }
   function vizLoop() {
-    const p = S.player; if (!p) return;
-    const bars = $$('.viz i', p.el), t = performance.now() / 1000, on = !p.audio.paused;
+    if (!PL) return;
+    const bars = $$('.viz i', PL.el), on = !PL.audio.paused;
+    if (PL.an && on) PL.an.getByteFrequencyData(PL.data);
     bars.forEach((b, i) => {
-      const center = 1 - Math.abs(i - bars.length / 2) / (bars.length / 2);
-      const beat = Math.pow(Math.max(0, Math.sin(t * 7.2)), 6); // ~ kick pulse
-      const target = on ? 8 + center * 30 + Math.abs(Math.sin(t * (2 + i * 0.37) + i)) * 26 + beat * 22 * center + Math.random() * 10 : 6;
-      p.h[i] += (target - p.h[i]) * 0.35;
-      b.style.height = p.h[i].toFixed(1) + 'px';
-      b.style.backgroundPosition = `0 ${(i / bars.length) * 100}%`;
+      const k = Math.abs(i - 16); const v = PL.an && on ? PL.data[Math.min(PL.data.length - 1, 1 + k * 1.6 | 0)] / 255 : 0;
+      const target = on ? 6 + v * 64 : 6;
+      PL.h[i] += (target - PL.h[i]) * 0.45; b.style.height = PL.h[i].toFixed(1) + 'px'; b.style.backgroundPosition = `0 ${(i / 32) * 100}%`;
     });
-    p.raf = requestAnimationFrame(vizLoop);
+    PL.raf = requestAnimationFrame(vizLoop);
   }
-  function closePlayer() {
-    const p = S.player; if (!p) return;
-    cancelAnimationFrame(p.raf); p.audio.pause(); p.audio.src = ''; p.el.remove(); S.player = null;
-  }
-  async function download() {
-    const p = S.player, t = p.song.tracks[p.idx];
-    const url = t.audio_url || t.stream_audio_url;
-    const name = (p.song.title || 'song').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + (p.song.tracks.length > 1 ? `-${p.idx + 1}` : '') + '.mp3';
-    if (!t.audio_url) return toast('សូមរង់ចាំឲ្យបទរួចរាល់ទាំងស្រុងសិន', true);
-    if (isNative && P.Filesystem && P.Filesystem.downloadFile) {
-      toast('⬇️ កំពុងទាញយក…');
-      try {
-        await P.Filesystem.downloadFile({ url, path: 'ChriengAI/' + name, directory: 'DOCUMENTS', recursive: true });
-        return toast('✅ រក្សាទុកក្នុង Documents/ChriengAI/' + name);
-      } catch (e) { console.warn(e); }
-    }
-    const a = document.createElement('a'); a.href = url; a.download = name; a.target = '_blank'; document.body.appendChild(a); a.click(); a.remove();
-  }
-  async function share() {
-    const p = S.player, t = p.song.tracks[p.idx];
-    const url = t.audio_url || t.stream_audio_url;
-    const data = { title: p.song.title, text: `🎵 ស្តាប់បទ «${p.song.title}» ដែលខ្ញុំបង្កើតដោយ ច្រៀង AI`, url, dialogTitle: 'ចែករំលែកបទ' };
-    try {
-      if (isNative && P.Share) return await P.Share.share(data);
-      if (navigator.share) return await navigator.share(data);
-      await navigator.clipboard.writeText(url); toast('📋 បានចម្លងតំណ');
-    } catch {}
-  }
-  async function makeArt() {
-    const p = S.player, b = $('#p-art', p.el);
-    b.disabled = true; b.innerHTML = '<span><div class="spinner" style="margin:2px auto"></div></span>កំពុងគូរ…';
-    try {
-      const j = await api('/api/art', { json: { songId: p.song.id } });
-      const img = new Image();
-      img.onload = img.onerror = () => {
-        p.song.cover_url = j.url; const s = S.songs.find((x) => x.id === p.song.id); if (s) s.cover_url = j.url;
-        refreshPlayer(p.song); toast('🎨 រូបក្របថ្មីរួចរាល់!');
-        b.disabled = false; b.innerHTML = `<span>🎨</span>រូបក្រប ₵${S.cfg.cost.art}`;
-      };
-      img.src = j.url;
-    } catch (e) { fail(e); b.disabled = false; b.innerHTML = `<span>🎨</span>រូបក្រប ₵${S.cfg.cost.art}`; }
-  }
+  function closePlayer() { if (!PL) return; cancelAnimationFrame(PL.raf); PL.audio.ontimeupdate = PL.audio.onplay = PL.audio.onpause = null; PL.audio.pause(); URL.revokeObjectURL(PL.url); PL.ac && PL.ac.close(); PL.el.remove(); PL = null; }
 
-  // ---------- CREDITS ----------
-  async function viewCredits(m) {
-    const c = S.cfg.cost, isKHR = S.cfg.currency === 'KHR';
-    const price = (p) => (isKHR ? kmNum(p.khr.toLocaleString('en')) + ' ៛' : '$' + p.price);
-    m.innerHTML = `<div class="view">
-      <div class="card balance"><div class="sub" style="margin:0">Credit របស់អ្នក</div><div class="n" id="bal-n">${S.user ? S.user.credits : 0}</div>
-        <div class="sub" style="margin:0">≈ ${kmNum(Math.floor((S.user?.credits || 0) / c.song))} បទ</div></div>
-      <div class="label" style="margin:4px 2px 10px">💳 ទិញ Credit — បង់តាម KHQR (ABA, ACLEDA, Wing…)</div>
-      <div class="pkgs">${S.cfg.packages.map((p) => `<button class="pkg" data-p="${p.id}">${p.badge ? `<span class="bd">${esc(p.badge)}</span>` : ''}<div class="l">${esc(p.label || '')}</div><div class="c">₵ ${p.credits}</div><div class="l">≈ ${kmNum(Math.floor(p.credits / c.song))} បទ</div><div class="p">${price(p)}</div></button>`).join('')}</div>
-      <div class="card prices" style="margin-top:14px">
-        <div><span>✍️ បទចម្រៀងពីទំនុក (២ ជម្រើស)</span><b>₵ ${c.song}</b></div>
-        <div><span>🎤 សំឡេងខ្ញុំ + ភ្លេង AI</span><b>₵ ${c.voice}</b></div>
-        <div><span>🔁 រីមិច / Cover</span><b>₵ ${c.cover}</b></div>
-        <div style="border:0"><span>🎨 រូបក្របតាមចំណងជើង</span><b>₵ ${c.art}</b></div>
-      </div>
-      <div class="card"><div class="label">ប្រវត្តិ Credit</div><div class="ledger" id="ledger"><div class="sub">កំពុងផ្ទុក…</div></div></div>
-      <button class="btn ghost" id="logout">ចាកចេញ (${esc(S.user?.phone || '')})</button>
-    </div>`;
-    $$('.pkg', m).forEach((b) => (b.onclick = () => buy(b.dataset.p)));
-    $('#logout').onclick = () => confirm('ចាកចេញពីគណនី?') && logout();
-    const R = { welcome: '🎁 អំណោយស្វាគមន៍', purchase: '💳 ទិញ Credit', song: '✍️ បង្កើតបទ', voice: '🎤 សំឡេងខ្ញុំ', cover: '🔁 រីមិច', art: '🎨 រូបក្រប', refund: '↩️ ប្រគល់វិញ', admin: '⭐ បន្ថែមដោយ Admin' };
-    try {
-      const j = await api('/api/me/ledger');
-      const el = $('#ledger'); if (!el) return;
-      el.innerHTML = j.items.length
-        ? j.items.map((x) => `<div><span>${R[x.reason] || x.reason}<br><span class="sub" style="font-size:11px">${new Date(x.created_at).toLocaleString()}</span></span><b class="${x.delta > 0 ? 'plus-c' : 'minus-c'}">${x.delta > 0 ? '+' : ''}${x.delta}</b></div>`).join('')
-        : '<div class="sub">មិនទាន់មាន</div>';
-    } catch {}
-  }
-
-  async function buy(pkgId) {
-    const bg = document.createElement('div');
-    bg.className = 'sheet-bg';
-    bg.innerHTML = `<div class="sheet"><div class="grab"></div><div style="text-align:center;padding:40px"><div class="spinner" style="margin:auto;width:34px;height:34px"></div><p class="sub">កំពុងបង្កើត KHQR…</p></div></div>`;
-    document.body.appendChild(bg);
-    let poll = 0, tick = 0, closed = false;
-    const close = () => { closed = true; clearTimeout(poll); clearInterval(tick); bg.remove(); };
-    bg.onclick = (e) => e.target === bg && close();
-    try {
-      const j = await api('/api/pay/khqr', { json: { packageId: pkgId } });
-      const o = j.order;
-      const amt = o.currency === 'KHR' ? kmNum(o.amount.toLocaleString('en')) + ' ៛' : '$' + o.amount.toFixed(2);
-      $('.sheet', bg).innerHTML = `<div class="grab"></div>
-        <div style="text-align:center;font-weight:700;font-size:17px">ស្កេនដើម្បីបង់ប្រាក់</div>
-        <div class="sub" style="text-align:center;margin:2px 0 0">ទទួលបាន ₵ ${o.credits} ភ្លាមៗបន្ទាប់ពីបង់</div>
-        <div class="khqr-card"><div class="khqr-head">KHQR</div><div class="khqr-amt">Chrieng AI<b>${amt}</b></div><img src="${j.qrImage}" alt="KHQR"></div>
-        <div class="timer" id="k-timer"></div>
-        <div style="display:grid;gap:10px;margin-top:12px">
-          ${j.deeplink ? `<a class="btn gold" href="${esc(j.deeplink)}" style="text-decoration:none">🏦 បើកកម្មវិធីធនាគារដើម្បីបង់</a>` : ''}
-          <button class="btn ghost" id="k-save">💾 រក្សាទុក QR (បង់ពីរូបក្នុងកម្មវិធីធនាគារ)</button>
-          <button class="btn ghost" id="k-x">បិទ</button>
-        </div>
-        <p class="sub" style="text-align:center;margin-top:10px">ប្រើ ABA, ACLEDA, Wing, Bakong ឬកម្មវិធីធនាគារណាមួយដែលស្គាល់ KHQR</p>`;
-      $('#k-x', bg).onclick = close;
-      $('#k-save', bg).onclick = () => saveQR(j.qrImage);
-      tick = setInterval(() => {
-        const left = Math.max(0, o.expires_at - Date.now()) / 1000;
-        const el = $('#k-timer', bg); if (el) el.textContent = left > 0 ? `⏱ QR ផុតកំណត់ក្នុង ${fmtT(left)} · កំពុងរង់ចាំការបង់ប្រាក់…` : 'QR ផុតកំណត់ — សូមបិទ ហើយបង្កើតថ្មី';
-      }, 1000);
-      const check = async () => {
-        if (closed) return;
-        try {
-          const r = await api('/api/pay/' + o.id);
-          if (r.order.status === 'paid') {
-            clearInterval(tick);
-            $('.sheet', bg).innerHTML = `<div class="grab"></div><div class="paid-ok"><div class="big">🎉</div><h2 style="margin:6px 0">បង់ប្រាក់ជោគជ័យ!</h2><p class="sub">បានបន្ថែម ₵ ${o.credits} ទៅគណនីរបស់អ្នក</p><button class="btn primary" id="k-ok">✨ ចាប់ផ្តើមបង្កើតបទ</button></div>`;
-            $('#k-ok', bg).onclick = () => { close(); go('create'); };
-            if (S.tab === 'credits') viewCredits($('#main'));
-            return;
-          }
-          if (r.order.status === 'expired') return;
-        } catch {}
-        poll = setTimeout(check, 3000);
-      };
-      poll = setTimeout(check, 3000);
-    } catch (e) { close(); fail(e); }
-  }
-  async function saveQR(dataUrl) {
-    const b64 = dataUrl.split(',')[1];
+  const fileName = (s) => (s.title || 'song').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.mp3';
+  const b64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+  async function saveSong(s) {
     if (isNative && P.Filesystem) {
       try {
-        const name = 'khqr-' + Date.now() + '.png';
-        const w = await P.Filesystem.writeFile({ path: name, data: b64, directory: 'CACHE' });
-        if (P.Share) return await P.Share.share({ title: 'KHQR', files: [w.uri], dialogTitle: 'រក្សាទុក ឬផ្ញើ QR' });
-      } catch (e) { console.warn(e); }
+        await P.Filesystem.writeFile({ path: 'ChriengAI/' + fileName(s), data: await b64(s.mp3), directory: 'DOCUMENTS', recursive: true });
+        return toast('✅ រក្សាទុកក្នុង Documents/ChriengAI/' + fileName(s));
+      } catch (e) { console.warn(e); return shareSong(s); }
     }
-    const a = document.createElement('a'); a.href = dataUrl; a.download = 'khqr.png'; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(s.mp3); a.download = fileName(s); a.click();
+  }
+  async function shareSong(s) {
+    try {
+      if (isNative && P.Filesystem && P.Share) {
+        const w = await P.Filesystem.writeFile({ path: fileName(s), data: await b64(s.mp3), directory: 'CACHE' });
+        return await P.Share.share({ title: s.title, text: '🎵 ' + s.title + ' — បង្កើតដោយ ច្រៀង AI', files: [w.uri], dialogTitle: 'ចែករំលែកបទ' });
+      }
+      const file = new File([s.mp3], fileName(s), { type: 'audio/mpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title: s.title });
+      saveSong(s);
+    } catch {}
+  }
+
+  // ---------- SETTINGS ----------
+  async function viewSettings(m) {
+    const dev = await License.deviceShort();
+    const host = Compose.getHost();
+    m.innerHTML = `<div class="view">
+      <h1>ការ<span class="g">កំណត់</span></h1>
+      <div class="card"><div class="label">🔐 License</div>
+        <div class="set-row"><span>ស្ថានភាព</span><b style="color:var(--ok)">✓ សកម្ម</b></div>
+        <div class="set-row"><span>ផុតកំណត់</span><b>${S.lic.exp ? new Date(S.lic.exp - 1).toLocaleDateString('km-KH') : 'គ្មានកំណត់'}</b></div>
+        <div class="set-row"><span>Key ID</span><b style="font-family:monospace">${S.lic.kid}</b></div>
+        <div class="set-row"><span>Device ID</span><b style="font-family:monospace" id="s-dev">${dev} 📋</b></div>
+      </div>
+      <div class="card"><div class="label">🎤 Server សំឡេង AI ខ្មែរ</div>
+        <input class="input" id="s-host" value="${esc(host)}" placeholder="https://….workers.dev">
+        <p class="sub" style="font-size:12px;margin:8px 0 0">ប្រើ Cloudflare Worker SK ProKH របស់អ្នក (/tts) — សំឡេង Piseth / Sreymom ឥតគិតថ្លៃ។ ភ្លេង និងការថតសំឡេងដំណើរការដោយគ្មានអ៊ីនធឺណិត។</p>
+        <button class="btn ghost" id="s-test" style="margin-top:10px">🔊 សាកល្បងសំឡេង</button></div>
+      <a class="btn gold" href="${License.TG_URL}" target="_blank" style="text-decoration:none;margin-bottom:12px">✈ ទាក់ទង Admin — @wang_linkh</a>
+      <button class="btn ghost" id="s-out">ចេញពី License</button>
+      <p class="sub" style="text-align:center;margin-top:14px">ច្រៀង AI v2.0</p></div>`;
+    $('#s-dev').onclick = () => copy(dev);
+    $('#s-host').onchange = (e) => { localStorage.setItem('ch_tts', e.target.value.trim()); toast('✅ បានរក្សាទុក'); };
+    $('#s-test').onclick = async () => {
+      const b = $('#s-test'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>';
+      try {
+        const r = await fetch(Compose.getHost() + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'សួស្តី នេះគឺជាសំឡេងច្រៀង AI', voice: Compose.VOICES.f }) });
+        if (!r.ok) throw new Error(r.status);
+        const a = new Audio(URL.createObjectURL(await r.blob())); a.play(); toast('✅ Server សំឡេងដំណើរការ');
+      } catch (e) { toast('❌ ភ្ជាប់ Server សំឡេងមិនបាន (' + e.message + ')', true); }
+      b.disabled = false; b.textContent = '🔊 សាកល្បងសំឡេង';
+    };
+    $('#s-out').onclick = () => { if (confirm('ចេញពី License? (បទដែលបានបង្កើតនៅតែមាន)')) { License.logout(); location.reload(); } };
   }
 
   // ---------- boot ----------
-  async function loadConfig() {
-    try { S.cfg = await api('/api/config'); store.set('cfg', S.cfg); }
-    catch (e) { const c = store.get('cfg', null); if (c) S.cfg = c; else throw e; }
-  }
   async function boot() {
     if (P.StatusBar) { P.StatusBar.setBackgroundColor({ color: '#0b0714' }).catch(() => {}); P.StatusBar.setStyle({ style: 'DARK' }).catch(() => {}); }
-    try { await loadConfig(); }
-    catch (e) {
-      $('#app').innerHTML = `<div class="auth"><div class="empty"><div class="big">📡</div><p>${esc(e.message)}</p><button class="btn primary" id="retry">ព្យាយាមម្តងទៀត</button></div></div>`;
-      $('#retry').onclick = boot; return;
-    }
-    if (!S.token) return renderAuth('register');
-    try { await api('/api/me'); } catch (e) { if (!S.token) return; }
-    shell();
-    go(S.tab);
-    api('/api/songs').then((j) => { S.songs = j.songs; if (S.tab === 'library') viewLibrary($('#main')); startPoll(); }).catch(() => {});
     if (P.SplashScreen) P.SplashScreen.hide().catch(() => {});
+    const lic = await License.current();
+    if (!lic.ok) return renderLicense(lic.err);
+    S.lic = lic;
+    try { S.songs = await Compose.store.all(); } catch { S.songs = []; }
+    shell(); go(S.songs.length ? 'create' : 'create');
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) startPoll(); });
-  // Android hardware back button closes player / sheets first
-  try { P.App && P.App.addListener('backButton', () => { const sb = $('.sheet-bg'); if (sb) sb.remove(); else if (S.player) closePlayer(); else if (S.tab !== 'create') go('create'); else P.App.exitApp(); }); } catch {}
+  if (P.App) P.App.addListener('backButton', () => { if (busy.el) return; if (PL) closePlayer(); else if (S.tab !== 'create' && $('.tabs')) go('create'); else P.App.exitApp(); }).catch(() => {});
+  document.fonts && document.fonts.load('700 40px KP');
   boot();
 })();

@@ -1,6 +1,6 @@
 {
   "name": "chrieng-ai-app",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "scripts": {
     "sync": "cap sync android",
@@ -11,6 +11,7 @@
     "@capacitor/android": "^7.6.11",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.11",
+    "@capacitor/device": "^7.0.5",
     "@capacitor/filesystem": "^7.1.9",
     "@capacitor/share": "^7.0.4",
     "@capacitor/splash-screen": "^7.0.5",
