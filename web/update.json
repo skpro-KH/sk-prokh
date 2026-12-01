@@ -20,13 +20,13 @@
   ],
   "must": false
  },
- "app": "11.7",
+ "app": "11.8",
  "page": "web/app-native.html",
  "notes": [
-  "🧹 ដក Auto ចេញ — របៀបតែមួយ៖ ដាក់វីដេអូ → អាន Sub ចិន → Copy → Gemini → Paste ខ្មែរ → 🔊 សំឡេង",
-  "🔁 មិនរំលងបន្ទាត់៖ រូប Sub ណាដែល Google អានមិនឃើញ ត្រូវអានម្ដងទៀត (ម្ដង 8 រូប) រួចអានក្នុងឧបករណ៍ជាចុងក្រោយ",
-  "🔷 ភ្ជាប់ Gmail ម្ដង → Google AI អាន Sub ចិនច្បាស់"
+  "🎬 ទម្រង់ថ្មីដូច CapCut៖ Timeline ច្រើនជួរ (វីដេអូ · Sub ចិន · ខ្មែរ · សំឡេង) — អូសដើម្បីរំកិលពេល · ចុចប្លុកដើម្បីកែ ឬស្ដាប់",
+  "🧰 ប៊ូតុងឧបករណ៍ធំៗខាងក្រោម (① ដាក់វីដេអូ → ⑦ Sync · Blur · Logo · អក្សរខ្មែរ ...)",
+  "🔴 ឃើញភ្លាមនៅលើ Timeline៖ បន្ទាត់ខ្វះខ្មែរ / គ្មានសំឡេង / សំឡេងយឺត ⏱ · ＋/− ពង្រីក Timeline"
  ],
- "sig": "zErx0Q3oPtH/r319dhIwKcJ35lauVhI9CEs1+JLMx6ouU0UUt56QMXLS9FcQSsqQFs6BC/lDyYldsB8snSUV2A==",
- "sha": "51fe40886baa4bc4c3f8efbce264ae901234347501d75f705dfcde2c40fddc0d"
+ "sig": "vpGxdjBwVHqNKa3T5LsCaX0bydQCfcnwZacp17doyoPPdpYn4k22kzFZ/HrQ0vSpB040sip+jfRVyPw6yXc3dw==",
+ "sha": "3832630d04bd475849154a38b352f4f240d88485772a020888d4ac55f75f11d0"
 }

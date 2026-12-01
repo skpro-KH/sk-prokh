@@ -755,7 +755,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.7';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.8';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -3933,7 +3933,7 @@ function stepPaint(){const b=$('#stepBar');if(!b)return;if(!MANUAL()){b.hidden=t
  const T=[['📥','ដាក់វីដេអូ',S.clips.length?'✓':''],['🔤','Sub ចិន',st.n?st.n+' បន្ទាត់':''],['📋','Copy → Gemini',st.done[2]?'✓':''],['📝','Paste ខ្មែរ',st.n?`${st.km}/${st.n}`:''],['🔊','បង្កើតសំឡេង',st.sp?`${st.vo}/${st.sp}`:''],['⬇','ទាញយក',STEPX.exported?'✓':''],...(st.vo?[['🩺','ពិនិត្យ Sync',(()=>{const n=syncCheck().bad.length;return n?'⚠ '+n:'✓'})()]]:[])];
  const h=T.map(([i,t,c],k)=>`<button type="button" data-st="${k}" class="${st.done[k]?'ok':''}${k===st.cur?' now':''}"><em>${k+1}</em><i>${i}</i><b>${t}</b>${c?`<small>${c}</small>`:''}</button>`).join('<span class="ar">›</span>');
  if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}b.classList.toggle('busy',!!busyNow)}
-document.addEventListener('click',async e=>{const x=e.target.closest&&e.target.closest('#stepBar [data-st]');if(!x)return;buzz();const k=+x.dataset.st;
+document.addEventListener('click',async e=>{const x=e.target.closest&&e.target.closest('#stepBar [data-st],#ctTools [data-st]');if(!x)return;buzz();const k=+x.dataset.st;
  if(k===6)return syncSheet();
  if(k===0)return $(window.__apk?'#auFile':'#vidFile').click();if(!S.clips.length)return toast('① ដាក់វីដេអូជាមុនសិន');
  if(k===1){if(!S.subs.some(s=>s.src))return manualOpen0();return gemSheet()}
@@ -3942,6 +3942,70 @@ document.addEventListener('click',async e=>{const x=e.target.closest&&e.target.c
  if(k===5){const st=stepState();if(st.sp&&st.vo<st.sp&&!(await ask(`⚠ នៅ ${st.sp-st.vo} បន្ទាត់មិនទាន់មានសំឡេង — ទាញយកដដែល?`,'ទាញយក')))return;lastFile=null;await $('#expBtn').onclick();if(lastFile)STEPX.exported=true;stepPaint()}});
 async function manualOpen0(){await autoSubTr({noTr:true,quiet:true});if(S.subs.length){await seek(0);gemSheet()}else toast('⚠ រក Sub ចិនមិនឃើញ — អាចកែប្រអប់ 📖 ហើយសាកម្ដងទៀត',5000)}
 setInterval(stepPaint,700);
+/* ============ v11.8 CAPCUT-STYLE EDITOR: video on top · multi-track timeline (video · Sub ចិន · ខ្មែរ · សំឡេង) with a fixed centre playhead,
+   swipe to move in time, tap a block to edit/listen · big tool buttons at the bottom ============ */
+const CT={pps:+LS.get('ctPps',36)||36,prog:false,sc:[],w0:-1,w1:-1,k:''};
+function ctInit(){if($('#ctl')||document.documentElement.classList.contains('ws'))return;const sb=$('#scrub');if(!sb)return;
+ document.head.insertAdjacentHTML('beforeend',`<style>
+#scrub{display:none!important}#stepBar{display:none!important}
+#ctl{position:relative;margin:6px 0 4px;border-radius:14px;background:#0b0f1a;border:1px solid rgba(255,255,255,.08);overflow:hidden;user-select:none;-webkit-user-select:none}
+#ctSc{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;touch-action:pan-x;-webkit-overflow-scrolling:touch}#ctSc::-webkit-scrollbar{display:none}
+#ctIn{position:relative;height:150px}
+.ct-ru{position:absolute;top:0;height:18px;left:0;right:0;font:10px/18px system-ui;color:#8a93a8}.ct-ru i{position:absolute;top:0;border-left:1px solid #39415a;height:6px}.ct-ru b{position:absolute;top:4px;font-weight:500;transform:translateX(-50%)}
+.ct-tr{position:absolute;left:0;right:0}.ct-v{top:20px;height:40px}.ct-z{top:64px;height:24px}.ct-k{top:92px;height:26px}.ct-a{top:122px;height:22px}
+.ct-v .c{position:absolute;top:0;height:100%;border-radius:6px;background-size:auto 100%;background-repeat:repeat-x;border:1.5px solid #fff3;box-sizing:border-box}
+.ct-b{position:absolute;top:0;height:100%;border-radius:5px;box-sizing:border-box;padding:0 4px;font:11px/22px 'Kantumruy Pro',system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;border:1px solid #0006}
+.ct-z .ct-b{background:#334155;color:#cbd5e1;line-height:22px}.ct-k .ct-b{background:#0f766e;color:#ecfeff;line-height:24px}.ct-k .ct-b.no{background:#3b0d12;color:#fca5a5;border:1px dashed #ef4444}
+.ct-a .ct-b{color:#fff;line-height:20px;font-size:10px;background-image:repeating-linear-gradient(90deg,#fff3 0 2px,transparent 2px 5px)}.ct-a .ct-b.no{background:#3b0d12!important;border:1px dashed #ef4444;color:#fca5a5}.ct-b.now{outline:2px solid #fff;z-index:2}
+.ct-ph{position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 6px #fff9;pointer-events:none;z-index:5}.ct-ph:before{content:'';position:absolute;top:0;left:-5px;border:6px solid transparent;border-top-color:#fff}
+.ct-lb{position:absolute;left:0;top:0;bottom:0;width:30px;z-index:4;pointer-events:none;background:linear-gradient(90deg,#0b0f1a 70%,transparent)}.ct-lb span{position:absolute;left:3px;font-size:13px}
+.ct-zm{position:absolute;right:6px;top:2px;z-index:6;display:flex;gap:4px}.ct-zm button{width:26px;height:20px;border-radius:6px;border:0;background:#ffffff1f;color:#fff;font-weight:800;line-height:18px;padding:0}
+#ctTools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 2px 8px;margin:0 0 6px;touch-action:pan-x}#ctTools::-webkit-scrollbar{display:none}
+#ctTools button{flex:0 0 auto;min-width:66px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px 6px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:#111827;color:#e5e7eb;font:12px 'Kantumruy Pro',system-ui;position:relative}
+#ctTools button i{font-style:normal;font-size:22px;line-height:24px}#ctTools button small{font-size:10px;color:#f7c64b}#ctTools button em{position:absolute;top:3px;left:6px;font:700 9px system-ui;color:#94a3b8;font-style:normal}
+#ctTools button.now{border-color:#f7c64b;box-shadow:0 0 0 1px #f7c64b inset;background:#1f2937}#ctTools button.ok small{color:#4ade80}#ctTools .sep{flex:0 0 1px;background:#ffffff1a;margin:6px 2px}
+html.apkpc:not(.apkph) #ctIn{height:170px}html.apkpc:not(.apkph) .ct-v{height:52px}html.apkpc:not(.apkph) .ct-z{top:76px}html.apkpc:not(.apkph) .ct-k{top:104px}html.apkpc:not(.apkph) .ct-a{top:134px}html.apkpc:not(.apkph) #ctTools button{min-width:84px;font-size:13px}
+</style>`);
+ sb.insertAdjacentHTML('afterend',`<div id="ctl"><div class="ct-lb"><span style="top:30px">🎞</span><span style="top:66px">中</span><span style="top:94px">ខ</span><span style="top:122px">🔊</span></div><div class="ct-zm"><button data-z="-">−</button><button data-z="+">＋</button></div><div id="ctSc"><div id="ctIn"><div class="ct-ru" id="ctRu"></div><div class="ct-tr ct-v" id="ctV"></div><div class="ct-tr ct-z" id="ctZ"></div><div class="ct-tr ct-k" id="ctK"></div><div class="ct-tr ct-a" id="ctA"></div></div></div><div class="ct-ph"></div></div><div id="ctTools"></div>`);
+ const sc=$('#ctSc');let raf=0,was=false,tt=0;
+ sc.addEventListener('scroll',()=>{ctWin();if(CT.prog){CT.prog=false;return}if(P.playing){was=true;pause()}if(raf)return;raf=requestAnimationFrame(async()=>{raf=0;P.t=clamp(sc.scrollLeft/CT.pps,0,total()||0);ui0();await seek(P.t)})},{passive:true});
+ sc.addEventListener('touchend',()=>{clearTimeout(tt);tt=setTimeout(()=>{if(was){was=false;play()}},350)},{passive:true});
+ $('#ctl .ct-zm').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;buzz();CT.pps=clamp(CT.pps*(b.dataset.z==='+'?1.5:1/1.5),4,240);LS.set('ctPps',CT.pps);ctDraw(true)};
+ sc.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();CT.pps=clamp(CT.pps*(e.deltaY<0?1.2:1/1.2),4,240);LS.set('ctPps',CT.pps);ctDraw(true)},{passive:false});
+ $('#ctIn').addEventListener('click',e=>{const b=e.target.closest('.ct-b');if(!b)return;buzz();const s=S.subs.find(x=>x.id===b.dataset.id);if(!s)return;
+  if(b.dataset.a){const p=CT.sc.find(q=>q.s===s);(async()=>{await seek(p?p.at:s.start);play()})();return}editSub(s.id)});
+ $('#ctTools').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;buzz();const t=b.dataset.t;
+  if(t==='set')return $('#setBtn').click();if(t==='txt'){GP_USER=true;try{goPage('pg-sub')}finally{GP_USER=false}return}
+  const M={blur:[/Blur — បិទអក្សរ/,'◐ Blur — អូសប្រអប់លើវីដេអូ'],logo:[/Logo \/ Watermark/,'🏷 Logo'],sty:[/រចនា Subtitle/,'🔤 Subtitle ខ្មែរលើវីដេអូ'],mq:[/អក្សររត់/,'📢 អក្សររត់'],erase:[/AI លុប Sub ចិន/,'🧠 AI លុប Sub ចិន']}[t];
+  if(M){if(t==='sty'&&!S.style.show){S.style.show=true;save();draw()}openDock('pg-exp',M[0],M[1])}});
+ addEventListener('resize',()=>ctDraw(true));ctDraw(true)}
+function ui0(){try{_uiCT.call(null)}catch(e){}}
+function ctPad(){const sc=$('#ctSc');return sc?Math.round(sc.clientWidth/2):0}
+function ctDraw(force){const sc=$('#ctSc');if(!sc)return;const T=total()||0,pad=ctPad(),W=Math.max(1,T*CT.pps);
+ const k=[T,CT.pps,pad,S.clips.length,S.subs.length,S.subs.reduce((a,x)=>a+x.start+(x.km||'').length*.001+(x.key?1:0)+(x.src||'').length*1e-4,0).toFixed(3),MIX.dirty?1:0].join('|');
+ if(force||k!==CT.k){CT.k=k;try{CT.sc=schedule()}catch(e){CT.sc=[]}$('#ctIn').style.width=(W+pad*2)+'px';
+  let off=0;$('#ctV').innerHTML=S.clips.map(c=>{const d=c.out-c.in,h=`<div class="c" style="left:${pad+off*CT.pps}px;width:${Math.max(2,d*CT.pps)}px;background-image:url(${c.m.thumb||''})"></div>`;off+=d;return h}).join('');CT.w0=CT.w1=-1}
+ ctWin(true);ctSync()}
+function ctWin(force){const sc=$('#ctSc');if(!sc)return;const pad=ctPad(),vw=sc.clientWidth/CT.pps,t=sc.scrollLeft/CT.pps,a=t-vw,b=t+vw;if(!force&&a>=CT.w0&&b<=CT.w1)return;
+ CT.w0=t-vw*2;CT.w1=t+vw*2;const x=v=>pad+v*CT.pps,in_=(s,e)=>e>CT.w0&&s<CT.w1;
+ const st=CT.pps>=90?1:CT.pps>=40?2:CT.pps>=16?5:CT.pps>=7?10:30;let r='';for(let v=Math.max(0,Math.floor(CT.w0/st)*st);v<Math.min(total()||0,CT.w1)+st;v+=st){r+=`<i style="left:${x(v)}px"></i><b style="left:${x(v)}px">${fmt(v).replace(/\.\d$/,'')}</b>`}$('#ctRu').innerHTML=r;
+ const vis=S.subs.filter(s=>in_(s.start,s.end)),w=s=>Math.max(3,(s.end-s.start)*CT.pps-2);
+ $('#ctZ').innerHTML=vis.filter(s=>s.src).map(s=>`<div class="ct-b" data-id="${s.id}" style="left:${x(s.start)}px;width:${w(s)}px">${esc(s.src)}</div>`).join('');
+ $('#ctK').innerHTML=vis.filter(s=>s.src||s.km).map(s=>{const ok=s.km&&/[ក-៿]/.test(s.km);return`<div class="ct-b${ok?'':' no'}" data-id="${s.id}" style="left:${x(s.start)}px;width:${w(s)}px">${ok?esc(cleanTags(s.km)):'— ខ្វះខ្មែរ —'}</div>`}).join('');
+ const by=new Map(CT.sc.map(p=>[p.s,p]));let ah='';for(const s of vis){if(!(s.src||s.km))continue;const p=by.get(s);
+  if(p&&in_(p.at,p.at+p.dur))ah+=`<div class="ct-b" data-a="1" data-id="${s.id}" style="left:${x(p.at)}px;width:${Math.max(3,p.dur*CT.pps-2)}px;background-color:${spCol(spOf(s))}">${p.at-s.start>.3?'⏱':'🔊'}</div>`;
+  else if(!p&&typeof noVoice==='function'&&noVoice(s)&&s.key)ah+=`<div class="ct-b no" data-id="${s.id}" style="left:${x(s.start)}px;width:${w(s)}px">🔇</div>`}
+ $('#ctA').innerHTML=ah;ctNow()}
+function ctNow(){const id=(S.subs.find(s=>P.t>=s.start&&P.t<s.end)||{}).id;if(CT.cur===id)return;CT.cur=id;$$('#ctIn .ct-b.now').forEach(e=>e.classList.remove('now'));if(id)$$(`#ctIn .ct-b[data-id="${id}"]`).forEach(e=>e.classList.add('now'))}
+function ctSync(){const sc=$('#ctSc');if(!sc)return;const L=Math.round(P.t*CT.pps);if(Math.abs(sc.scrollLeft-L)>1){CT.prog=true;sc.scrollLeft=L}ctNow()}
+function ctTools(){const b=$('#ctTools');if(!b)return;const st=stepState();
+ const T=[['📥','ដាក់វីដេអូ',S.clips.length?'✓':''],['🔤','អាន Sub',st.n?st.n+'':''],['📋','Copy',st.done[2]?'✓':''],['📝','Paste ខ្មែរ',st.n?`${st.km}/${st.n}`:''],['🔊','សំឡេង',st.sp?`${st.vo}/${st.sp}`:''],['⬇','ទាញយក',STEPX.exported?'✓':''],...(st.vo?[['🩺','Sync',(()=>{const n=syncCheck().bad.length;return n?'⚠ '+n:'✓'})()]]:[])];
+ const X=[['txt','📝','អត្ថបទ'],['sty','🔤','អក្សរខ្មែរ'],['blur','◐','Blur'],['erase','🧽','លុប Sub'],['logo','🏷','Logo'],['mq','📢','អក្សររត់'],['set','⚙','កំណត់']];
+ const h=T.map(([i,t,c],k)=>`<button type="button" data-st="${k}" class="${st.done[k]?'ok':''}${k===st.cur?' now':''}"><em>${k+1}</em><i>${i}</i>${t}${c?`<small>${c}</small>`:'<small>&nbsp;</small>'}</button>`).join('')+'<span class="sep"></span>'+X.map(([k,i,t])=>`<button type="button" data-t="${k}"><i>${i}</i>${t}<small>&nbsp;</small></button>`).join('');
+ if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}}
+var _uiCT=ui;ui=function(){_uiCT.apply(this,arguments);if(!CT.raf)CT.raf=requestAnimationFrame(()=>{CT.raf=0;ctSync()})};
+{const _rs=renderScrub;renderScrub=function(){_rs.apply(this,arguments);if($('#ctl'))ctDraw()}}
+setTimeout(()=>{try{ctInit();ctTools()}catch(e){console.warn('ct',e)}},0);setInterval(()=>{try{ctTools();if($('#ctl'))ctDraw()}catch(e){}},900);
 async function autoSubTr(o){o=o||{};if(AUTO_ST||Q.run||!S.clips.length||S.subs.length)return;AUTO_ST=true;try{await sleep(500);
   const prev=S.asr.eng;S.asr.eng='ocr';PRETR.on=!o.noTr&&S.tr.cloud===false&&S.tr.eng!=='gemini';ASR_FAST=!!o.noTr;const ok=await runASR().finally(()=>{PRETR.on=false;ASR_FAST=false});S.asr.eng=prev==='auto'?'ocr':prev;if(!ok||!S.subs.length)return;
   if(o.noTr){toast('✅ អាន Sub រួច',2000);return}
