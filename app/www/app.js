@@ -24,7 +24,7 @@
   function toast(msg, err) {
     $$('.toast').forEach((t) => t.remove());
     const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg;
-    document.body.appendChild(t); setTimeout(() => t.remove(), 3400);
+    document.body.appendChild(t); t.onclick = () => t.remove(); setTimeout(() => t.remove(), err ? 9000 : 3400);
   }
   const busy = {
     el: null,
@@ -33,6 +33,12 @@
     hide() { this.el && this.el.remove(); this.el = null; },
   };
   const tick = () => new Promise((r) => setTimeout(r, 30));
+  async function renderProg(comp, vocals, a, b) {
+    const total = comp.sections.reduce((x, s) => x + s.bars, 0) * Music.barSec(comp.P.bpm);
+    const t0 = performance.now(), guess = Math.max(4, total / 9) * 1000; // rough: ~9× faster than real time
+    const iv = setInterval(() => busy.set(a + (b - a) * Math.min(0.96, (performance.now() - t0) / guess)), 200);
+    try { return await Music.render(comp.P, comp.sections, vocals); } finally { clearInterval(iv); }
+  }
 
   // ---------- licence ----------
   async function renderLicense(err) {
@@ -153,23 +159,23 @@
     try {
       await tick();
       const comp = await Compose.compose({ title: f.title, lyrics: f.lyrics, style: f.style, voice: f.voice, bpm: f.bpm || 0 }, (p) => busy.set(p, '🎤 AI កំពុងច្រៀង…'));
-      busy.set(0.5, '🥁 កំពុងលេងភ្លេង…'); await tick();
-      const buf = await Music.render(comp.P, comp.sections, comp.vocals, (p) => busy.set(0.5 + p * 0.35));
-      await finishSong({ title: f.title, lyrics: f.voice === 'none' ? '' : f.lyrics, style: f.style, kind: f.voice === 'none' ? 'inst' : 'ai-' + f.voice, bpm: comp.P.bpm, lineTimes: comp.lineTimes }, buf, 0.72);
+      busy.set(0.45, '🥁 កំពុងលេងភ្លេង…'); await tick();
+      const buf = await renderProg(comp, comp.vocals, 0.45, 0.95);
+      await finishSong({ title: f.title, lyrics: f.voice === 'none' ? '' : f.lyrics, style: f.style, kind: f.voice === 'none' ? 'inst' : 'ai-' + f.voice, bpm: comp.P.bpm, lineTimes: comp.lineTimes }, buf, 0.95, comp.truncated);
     } catch (e) { busy.hide(); console.error(e); toast(e.message || 'មានបញ្ហា', true); }
   }
 
-  async function finishSong(meta, buf, from) {
-    busy.set(from, '💿 កំពុងរក្សាជា MP3…'); await tick();
-    const mp3 = await Compose.toMp3(buf, (p) => busy.set(from + p * (0.97 - from)));
-    busy.set(0.98, '🎨 កំពុងគូររូបក្រប…'); await tick();
+  async function finishSong(meta, buf, from, truncated) {
+    busy.set(0.97, '🎨 កំពុងគូររូបក្រប…'); await tick();
     const cover = Compose.art(meta.title, meta.style, 0);
-    const song = { id: 's' + Date.now(), created: Date.now(), duration: buf.duration, cover, artSeed: 0, mp3, ...meta };
-    await Compose.store.put(song);
+    // play right away from WAV; MP3 is encoded in the background, then replaces the WAV
+    const song = { id: 's' + Date.now(), created: Date.now(), duration: buf.duration, cover, artSeed: 0, mp3: Compose.toWav(buf), fmt: 'wav', ...meta };
+    try { await Compose.store.put(song); } catch {}
     S.songs.unshift(song);
     busy.hide();
-    toast('🎉 បទ «' + meta.title + '» រួចរាល់!');
+    toast(truncated ? '✂️ ទំនុកវែងពេក — បទត្រូវបានកាត់ត្រឹម ៣ នាទី' : '🎉 បទ «' + meta.title + '» រួចរាល់!');
     go('library'); openPlayer(song);
+    Compose.toMp3(buf).then(async (mp3) => { song.mp3 = mp3; song.fmt = 'mp3'; await Compose.store.put(song); }).catch((e) => console.warn('mp3', e));
   }
 
   // ---------- KARAOKE (your own voice) ----------
@@ -217,7 +223,8 @@
     try {
       await tick();
       k.comp = await Compose.compose({ title: k.title, lyrics: k.lyrics, style: k.style, voice: 'me' });
-      k.inst = await Music.render(k.comp.P, k.comp.sections, [], (p) => busy.set(p));
+      k.inst = await renderProg(k.comp, [], 0, 1);
+      if (k.comp.truncated) toast('✂️ ទំនុកវែងពេក — កាត់ត្រឹម ៣ នាទី');
       busy.hide();
       $('#k-rec-card').classList.remove('hidden'); paintLive(-1);
       $('#k-rec-card').scrollIntoView({ behavior: 'smooth' });
@@ -284,8 +291,8 @@
     try {
       await tick();
       const vocals = [{ buffer: k.vocal, time: -((k.vocalOffset || 0) + k.lat), gain: 1.1 }];
-      const buf = await Music.render(k.comp.P, k.comp.sections, vocals, (p) => busy.set(p * 0.6));
-      await finishSong({ title: k.title, lyrics: k.lyrics, style: k.style, kind: 'me', bpm: k.comp.P.bpm, lineTimes: k.comp.lineTimes }, buf, 0.6);
+      const buf = await renderProg(k.comp, vocals, 0, 0.95);
+      await finishSong({ title: k.title, lyrics: k.lyrics, style: k.style, kind: 'me', bpm: k.comp.P.bpm, lineTimes: k.comp.lineTimes }, buf, 0.95, k.comp.truncated);
     } catch (e) { busy.hide(); toast(e.message, true); }
   }
 
@@ -366,7 +373,7 @@
   }
   function closePlayer() { if (!PL) return; cancelAnimationFrame(PL.raf); PL.audio.ontimeupdate = PL.audio.onplay = PL.audio.onpause = null; PL.audio.pause(); URL.revokeObjectURL(PL.url); PL.ac && PL.ac.close(); PL.el.remove(); PL = null; }
 
-  const fileName = (s) => (s.title || 'song').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + '.mp3';
+  const fileName = (s) => (s.title || 'song').replace(/[\\/:*?"<>|]/g, '').slice(0, 60) + (s.fmt === 'wav' ? '.wav' : '.mp3');
   const b64 = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
   async function saveSong(s) {
     if (isNative && P.Filesystem) {
@@ -383,7 +390,7 @@
         const w = await P.Filesystem.writeFile({ path: fileName(s), data: await b64(s.mp3), directory: 'CACHE' });
         return await P.Share.share({ title: s.title, text: '🎵 ' + s.title + ' — បង្កើតដោយ ច្រៀង AI', files: [w.uri], dialogTitle: 'ចែករំលែកបទ' });
       }
-      const file = new File([s.mp3], fileName(s), { type: 'audio/mpeg' });
+      const file = new File([s.mp3], fileName(s), { type: s.mp3.type || 'audio/mpeg' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], title: s.title });
       saveSong(s);
     } catch {}
@@ -401,22 +408,30 @@
         <div class="set-row"><span>Key ID</span><b style="font-family:monospace">${S.lic.kid}</b></div>
         <div class="set-row"><span>Device ID</span><b style="font-family:monospace" id="s-dev">${dev} 📋</b></div>
       </div>
-      <div class="card"><div class="label">🎤 សំឡេង AI ខ្មែរ <span class="hint">${window.EdgeTTS && EdgeTTS.native ? 'ភ្ជាប់ Microsoft ផ្ទាល់' : 'តាម Server'}</span></div>
-        <input class="input" id="s-host" value="${esc(host)}" placeholder="https://….workers.dev">
-        <p class="sub" style="font-size:12px;margin:8px 0 0">App ភ្ជាប់ទៅ Microsoft ផ្ទាល់ពីទូរសព្ទ (ដូច SK ProKH) — Server ខាងលើប្រើតែពេល browser។ ភ្លេង និងការថតសំឡេងដំណើរការដោយគ្មានអ៊ីនធឺណិត។</p>
-        <button class="btn ghost" id="s-test" style="margin-top:10px">🔊 សាកល្បងសំឡេង</button></div>
+      <div class="card"><div class="label">🎤 ម៉ាស៊ីនសំឡេង AI ខ្មែរ</div>
+        <div class="seg" id="s-eng" style="flex-wrap:wrap">
+          ${[['auto', '⚡ ស្វ័យប្រវត្តិ'], ['ms', '☁️ Microsoft'], ['android', '📱 ទូរសព្ទ (offline)'], ['server', '🌐 Server']].map(([k, n]) => `<button data-e="${k}" class="${(localStorage.getItem('ch_eng') || 'auto') === k ? 'on' : ''}" style="flex:1 1 45%">${n}</button>`).join('')}
+        </div>
+        <p class="sub" style="font-size:12px;margin:8px 0 0">ស្វ័យប្រវត្តិ = សាក Microsoft សិន បើមិនបាន ប្រើសំឡេងខ្មែររបស់ទូរសព្ទ (Google TTS) ដែលដំណើរការដោយគ្មានអ៊ីនធឺណិត។</p>
+        <button class="btn ghost" id="s-test" style="margin-top:10px">🔊 សាកល្បងសំឡេង</button>
+        ${Compose.ATts ? '<button class="btn ghost" id="s-inst" style="margin-top:8px">⬇️ ដំឡើងសំឡេងខ្មែរក្នុងទូរសព្ទ</button>' : ''}
+        <div id="s-res" class="sub" style="font-size:12px;margin:8px 0 0;white-space:pre-wrap"></div>
+        <details style="margin-top:8px"><summary class="sub" style="font-size:12px">Server (ជម្រើសបន្ថែម)</summary><input class="input" id="s-host" value="${esc(host)}" placeholder="https://….workers.dev" style="margin-top:6px"></details>
+      </div>
       <a class="btn gold" href="${License.TG_URL}" target="_blank" style="text-decoration:none;margin-bottom:12px">✈ ទាក់ទង Admin — @wang_linkh</a>
       <button class="btn ghost" id="s-out">ចេញពី License</button>
-      <p class="sub" style="text-align:center;margin-top:14px">ច្រៀង AI v2.1</p></div>`;
+      <p class="sub" style="text-align:center;margin-top:14px">ច្រៀង AI v2.2</p></div>`;
     $('#s-dev').onclick = () => copy(dev);
     $('#s-host').onchange = (e) => { localStorage.setItem('ch_tts', e.target.value.trim()); toast('✅ បានរក្សាទុក'); };
+    $$('#s-eng button').forEach((x) => (x.onclick = () => { $$('#s-eng button').forEach((y) => y.classList.remove('on')); x.classList.add('on'); localStorage.setItem('ch_eng', x.dataset.e); }));
+    if ($('#s-inst')) $('#s-inst').onclick = () => { toast('ជ្រើស Google → ⚙️ → Install voice data → ខ្មែរ (Khmer)'); Compose.ATts.openSettings().catch(() => {}); };
     $('#s-test').onclick = async () => {
-      const b = $('#s-test'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>';
+      const b = $('#s-test'), res = $('#s-res'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>'; res.textContent = '';
       try {
-        const buf = await Compose.tts('សួស្តី នេះគឺជាសំឡេងច្រៀង AI', Compose.VOICES.f, 0, 0);
+        const buf = await Compose.tts('សួស្តី នេះគឺជាសំឡេងច្រៀង AI ' + Date.now() % 1000, Compose.VOICES.f, 0, 0);
         const ac = new AudioContext(); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination); src.start();
-        toast('✅ សំឡេង AI ដំណើរការ');
-      } catch (e) { toast('❌ ' + e.message, true); }
+        res.style.color = 'var(--ok)'; res.textContent = '✅ ដំណើរការ — ' + ({ ms: 'Microsoft', android: 'សំឡេងទូរសព្ទ', server: 'Server' }[Compose.lastEngine()] || '');
+      } catch (e) { res.style.color = 'var(--bad)'; res.textContent = '❌ ' + e.message; }
       b.disabled = false; b.textContent = '🔊 សាកល្បងសំឡេង';
     };
     $('#s-out').onclick = () => { if (confirm('ចេញពី License? (បទដែលបានបង្កើតនៅតែមាន)')) { License.logout(); location.reload(); } };

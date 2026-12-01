@@ -62,7 +62,7 @@ window.License = (() => {
       const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
       const r = await fetch(STAT_HOST + '/api/hello', {
         method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: 'DUB-' + licBody(str), dev: await deviceShort(), ver: 'ch2.1', app: 'apk' }),
+        body: JSON.stringify({ key: 'DUB-' + licBody(str), dev: await deviceShort(), ver: 'ch2.2', app: 'apk' }),
       });
       if (!r.ok) return { ok: true };
       const j = await r.json().catch(() => ({}));

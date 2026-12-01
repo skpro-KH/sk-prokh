@@ -1,7 +1,7 @@
 /* On-device music engine — every instrument is synthesised with Web Audio (no samples, no internet).
  * Music.render(plan) → AudioBuffer (stereo, 44.1 kHz) via OfflineAudioContext.                       */
 window.Music = (() => {
-  const SR = 44100;
+  const SR = 32000; // lighter than 44.1 kHz → renders ~30% faster, still full-band for the phone speaker & earphones
   // ---------- styles ----------
   // drums: 16-step strings per bar. k=kick s=snare c=clap h=hat o=open hat x=chhing (Khmer finger cymbals) l/H=skor low/high
   const D = (o) => o;
@@ -112,10 +112,13 @@ window.Music = (() => {
   async function render(P, sections, vocals, onProgress) {
     const bs = barSec(P.bpm), step = bs / 16;
     const totalBars = sections.reduce((a, s) => a + s.bars, 0);
-    const tail = 3;
+    const tail = 2.5;
     const dur = totalBars * bs + tail;
     const ctx = new OfflineAudioContext(2, Math.ceil(dur * SR), SR);
     const st = P.st, r = rng(P.seed);
+    // Lazy scheduling: create sources only shortly before they play (pre-created, idle sources still cost CPU on every block)
+    const jobs = [];
+    const later = (t, fn) => jobs.push({ t, fn });
 
     // master chain
     const master = ctx.createGain(); master.gain.value = 0.75;
@@ -129,7 +132,7 @@ window.Music = (() => {
     out.connect(ctx.destination);
 
     // buses
-    const reverb = ctx.createConvolver(); reverb.buffer = impulse(ctx, st.bpm < 95 ? 2.8 : 1.8, 2.5);
+    const reverb = ctx.createConvolver(); reverb.buffer = impulse(ctx, st.bpm < 95 ? 2.0 : 1.4, 2.6);
     const revGain = ctx.createGain(); revGain.gain.value = 0.5; reverb.connect(revGain); revGain.connect(master);
     const delay = ctx.createDelay(2); delay.delayTime.value = step * 3; const fb = ctx.createGain(); fb.gain.value = 0.32;
     const dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 3000;
@@ -142,6 +145,31 @@ window.Music = (() => {
 
     const noise = noiseBuf(ctx);
     const I = instruments(ctx, noise, { drumBus, instBus, duckBus, reverb, delay });
+    // Drums: synthesise each sound once into a one-shot sample, then just trigger samples (≈ 5× faster)
+    const kit = await buildKit(noise);
+    const REV = { s: 0.3, c: 0.4, x: 0.5, l: 0.2, H: 0.2 };
+    // Melodic notes: record events now, synthesise each *unique* note once, then trigger copies (≈ 3–5× faster)
+    const events = [];
+    const TIDX = { bass: 1, chords: 1, lead: 1, riser: 0 };
+    const LEN = { bass: (a) => a[2] + 0.6, chords: (a) => a[2] + 0.9, lead: (a) => a[2] + 1.6, riser: (a) => a[1] + 0.1 };
+    ['bass', 'chords', 'lead', 'riser'].forEach((fn) => { I[fn] = (...args) => {
+      const t = args[TIDX[fn]]; const a = args.map((x, i) => (i === TIDX[fn] ? 0.003 : x === st ? '§' : typeof x === 'number' ? +x.toFixed(4) : Array.isArray(x) ? x.map((y) => +y.toFixed(3)) : x));
+      events.push({ key: fn + JSON.stringify(a), fn, a, t, len: LEN[fn](a) });
+    }; });
+    // shared nodes only (one gain per drum × velocity level) — per-hit nodes keep the graph busy and slow rendering
+    const dBus = {};
+    const dNode = (ch, lvl) => {
+      const k = ch + lvl; if (dBus[k]) return dBus[k];
+      const g = ctx.createGain(); g.gain.value = lvl / 4; g.connect(drumBus);
+      if (REV[ch]) { const r2 = ctx.createGain(); r2.gain.value = REV[ch]; g.connect(r2); r2.connect(reverb); }
+      return (dBus[k] = g);
+    };
+    I.drum = (ch, t, vel, st2) => {
+      const b = kit[ch]; if (!b) return;
+      const node = dNode(ch, Math.max(1, Math.min(5, Math.round(vel * 4))));
+      later(t, () => { const src = ctx.createBufferSource(); src.buffer = b; src.connect(node); src.start(t); });
+      if (ch === 'k' && st2.edm) { duckBus.gain.setValueAtTime(0.25, t); duckBus.gain.linearRampToValueAtTime(1, t + 0.22); }
+    };
 
     // melody motifs (seeded) — 2-bar motifs of scale-degree offsets with rhythm
     const motif = (len, hi) => { const m = []; let deg = hi ? 4 : 2; for (let i = 0; i < len; i++) { const rest = r() < (hi ? 0.18 : 0.3); deg = Math.max(0, Math.min(9, deg + [-2, -1, -1, 0, 1, 1, 2][Math.floor(r() * 7)])); m.push(rest ? null : deg); } return m; };
@@ -205,8 +233,33 @@ window.Music = (() => {
       if (onProgress) onProgress(0.05 + 0.15 * (si + 1) / sections.length);
     }
 
+    // render unique notes (small separate contexts, a few at a time) and place them
+    const uniq = new Map(); events.forEach((e) => { if (!uniq.has(e.key)) uniq.set(e.key, e); });
+    const list = [...uniq.values()]; let done = 0;
+    const one = async (e) => {
+      const c2 = new OfflineAudioContext(4, Math.ceil(SR * e.len), SR);
+      const mg = c2.createChannelMerger(4); mg.connect(c2.destination);
+      const bus = [0, 1, 2, 3].map((i) => { const g = c2.createGain(); g.channelCount = 1; g.channelCountMode = 'explicit'; g.connect(mg, 0, i); return g; });
+      const nb = c2.createBuffer(1, SR, SR); nb.copyToChannel(noise.getChannelData(0).subarray(0, SR), 0);
+      const K = instruments(c2, nb, { drumBus: bus[0], instBus: bus[0], duckBus: bus[1], reverb: bus[2], delay: bus[3] });
+      K[e.fn](...e.a.map((x) => (x === '§' ? st : x)));
+      e.buf = await c2.startRendering();
+      if (onProgress) onProgress(0.05 + 0.2 * (++done / list.length));
+    };
+    for (let i = 0; i < list.length; i += 6) await Promise.all(list.slice(i, i + 6).map(one));
+    const sp = ctx.createChannelSplitter(4); // one shared splitter for every note
+    sp.connect(instBus, 0); sp.connect(duckBus, 1); sp.connect(reverb, 2); sp.connect(delay, 3);
+    for (const e of events) { const b = uniq.get(e.key).buf; later(e.t, () => { const src = ctx.createBufferSource(); src.buffer = b; src.connect(sp); src.start(e.t); }); }
+
     // vocals: [{buffer, time, gain, pan, double, fx:'ai'|'me'}]
-    if (vocals && vocals.length) addVocals(ctx, vocals, master, reverb, delay);
+    if (vocals && vocals.length) addVocals(ctx, vocals, master, reverb, delay, later);
+
+    const W = 2;
+    jobs.sort((a, b) => a.t - b.t);
+    let ji = 0;
+    const runUntil = (end) => { while (ji < jobs.length && jobs[ji].t < end) jobs[ji++].fn(); };
+    runUntil(W + 0.2);
+    for (let w = W; w < dur; w += W) ctx.suspend(w - 0.2 > 0 ? Math.floor((w - 0.2) * SR / 128) * 128 / SR : 0).then(() => { runUntil(w + W + 0.2); ctx.resume(); });
 
     if (onProgress) onProgress(0.25);
     const buf = await ctx.startRendering();
@@ -214,7 +267,7 @@ window.Music = (() => {
     return buf;
   }
 
-  function addVocals(ctx, vocals, master, reverb, delay) {
+  function addVocals(ctx, vocals, master, reverb, delay, later) {
     const bus = ctx.createGain(); bus.gain.value = 1;
     const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110;
     const pres = ctx.createBiquadFilter(); pres.type = 'peaking'; pres.frequency.value = 3200; pres.gain.value = 3.5; pres.Q.value = 0.8;
@@ -224,18 +277,20 @@ window.Music = (() => {
     bus.connect(hp); hp.connect(pres); pres.connect(air); air.connect(vc); vc.connect(vg); vg.connect(master);
     const rs = ctx.createGain(); rs.gain.value = 0.32; vg.connect(rs); rs.connect(reverb);
     const ds = ctx.createGain(); ds.gain.value = 0.12; vg.connect(ds); ds.connect(delay);
+    const pan = (x, gv) => { const g = ctx.createGain(); g.gain.value = gv; const p = ctx.createStereoPanner(); p.pan.value = x; g.connect(p); p.connect(bus); return g; };
+    const mid = pan(0, 1), left = pan(-0.4, 0.34), right = pan(0.4, 0.34);
     for (const v of vocals) {
-      const play = (detune, delaySec, pan, gain) => {
-        const s = ctx.createBufferSource(); s.buffer = v.buffer; s.detune.value = detune;
-        const g = ctx.createGain(); g.gain.value = gain;
-        const p = ctx.createStereoPanner(); p.pan.value = pan;
-        s.connect(g); g.connect(p); p.connect(bus);
-        const t = Math.max(0, v.time + delaySec);
-        const off = Math.max(0, -(v.time + delaySec));
-        s.start(t, off);
+      const play = (delaySec, dest, gain) => {
+        const t = v.time + delaySec;
+        later(Math.max(0, t), () => {
+          const s = ctx.createBufferSource(); s.buffer = v.buffer;
+          let node = s; if (gain && gain !== 1) { const g = ctx.createGain(); g.gain.value = gain; s.connect(g); node = g; }
+          node.connect(dest);
+          s.start(Math.max(0, t), Math.max(0, -t));
+        });
       };
-      play(0, 0, v.pan || 0, v.gain || 1);
-      if (v.double) { play(9, 0.022, -0.35, 0.38); play(-9, 0.031, 0.35, 0.38); }
+      play(0, mid, v.gain || 1);
+      if (v.double) { play(0.024, left); play(0.037, right); }
     }
   }
 
@@ -333,6 +388,18 @@ window.Music = (() => {
     return { drum, fill, riser, bass, chords, lead };
   }
 
+  async function buildKit(noiseSrc) {
+    const names = ['k', 's', 'c', 'h', 'o', 'x', 'l', 'H'], slot = 0.8;
+    const kctx = new OfflineAudioContext(1, Math.ceil(SR * slot * names.length), SR);
+    const sink = kctx.createGain(); sink.gain.value = 0; sink.connect(kctx.destination); // reverb/delay sends are re-added per hit
+    const out = kctx.createGain(); out.connect(kctx.destination);
+    const nb = kctx.createBuffer(1, noiseSrc.length, SR); nb.copyToChannel(noiseSrc.getChannelData(0), 0);
+    const KI = instruments(kctx, nb, { drumBus: out, instBus: sink, duckBus: sink, reverb: sink, delay: sink });
+    names.forEach((n, i) => KI.drum(n, i * slot + 0.001, 1, {}));
+    const all = (await kctx.startRendering()).getChannelData(0), kit = {};
+    names.forEach((n, i) => { const len = Math.floor(SR * slot), b = new AudioBuffer({ length: len, numberOfChannels: 1, sampleRate: SR }); b.copyToChannel(all.subarray(i * len, (i + 1) * len), 0); kit[n] = b; });
+    return kit;
+  }
   function noiseBuf(ctx) { const b = ctx.createBuffer(1, SR * 2, SR); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
   function impulse(ctx, sec, decay) { const len = Math.floor(SR * sec), b = ctx.createBuffer(2, len, SR); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); } return b; }
   function drive(k) { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / n) * 2 - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; }

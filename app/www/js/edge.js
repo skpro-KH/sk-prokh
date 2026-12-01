@@ -64,7 +64,7 @@ function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigIn
   async function speak(text, voice, rate = 0, pitch = 0) {
     if (!Plug) throw new Error('native-only');
     let err;
-    for (let a = 0; a < 4; a++) {
+    for (let a = 0; a < 2; a++) {
       const wait = last + 200 - Date.now(); last = Math.max(Date.now(), last + 200); if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       try {
         const r = await once(text, voice, rate, pitch);
