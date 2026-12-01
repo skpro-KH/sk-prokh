@@ -2,12 +2,11 @@
  "minApk": "8.1",
  "minWin": "8.1",
  "apk": {
-  "ver": "8.8",
+  "ver": "8.9",
   "url": "https://raw.githubusercontent.com/skpro-KH/sk-prokh/main/dl/SK-ProKH.apk",
   "notes": [
-   "🔐 សុវត្ថិភាព៖ Update ក្នុង App មានហត្ថលេខា SK ProKH — គ្មាននរណាអាចបញ្ជូនកូដក្លែងក្លាយបាន",
-   "🔐 PC៖ ការពារការបើក/រក្សាទុកឯកសារគ្រោះថ្នាក់ (.exe ...)",
-   "⏱ សំឡេងមិនជាប់គាំងទៀត · សាកម្ដងទៀតដោយស្វ័យប្រវត្តិ"
+   "📱 អាន Sub លើទូរសព្ទលឿនជាងមុន — AI ប្រើគ្រប់ស្នូល CPU",
+   "⚡ ត្រូវដំឡើង App នេះម្ដង (មិនបាត់ទិន្នន័យ)"
   ],
   "must": false
  },
@@ -21,13 +20,13 @@
   ],
   "must": false
  },
- "app": "11.3",
+ "app": "11.4",
  "page": "web/app-native.html",
  "notes": [
-  "⚡ ថ្មី៖ Gemini AI ឥតគិតថ្លៃ ក្នុង App — ចុចម្ដងគត់ បកប្រែគ្រប់បន្ទាត់ + បង្កើតសំឡេង Auto (មិនបាច់ Copy/Paste)",
-  "🔷 ភ្ជាប់ Gmail ម្ដងគត់ (Key ឥតគិតថ្លៃពី Google AI Studio) — Key រក្សាទុកតែក្នុងឧបករណ៍របស់អ្នក",
-  "🎯 ប្រយោគខ្មែរនីមួយៗដាក់ត្រូវលេខបន្ទាត់ — មិនរំកិល មិនរំលង"
+  "📱 ទូរសព្ទ៖ អាន Sub លឿនជាងមុនច្រើន — AI អានអក្សរចិនប្រើ CPU ច្រើនស្នូលក្នុងពេលតែមួយ (មុនប្រើតែ 1)",
+  "📱 App ទូរសព្ទថ្មី 8.9៖ ដំឡើងម្ដងទៀត ដើម្បីឲ្យ AI ប្រើគ្រប់ស្នូល CPU (លឿនបំផុត)",
+  "⏱ ក្រោយអានរួច បង្ហាញរយៈពេលអាន ដើម្បីប្រៀបធៀប"
  ],
- "sig": "0Zw8Id1xoGBfYK1iycR4HPhl/1FBdLXSeAnaBfkzgWIARS3dyUaMd51E/XXbd+VBU1bIwhxMUEC04iKFqe+VGw==",
- "sha": "4576d8887dc90c040c08a2e326e1645cbfc0eca9a063919d3b6f53f35edb0c37"
+ "sig": "nXNGJ4as4lAJzoeZqO485qge2LrHXWMM0ZVT9SJZ364vC5tDNI7uByXuHCLkaW4Gc9n+44n8xbYE67uRIx74cw==",
+ "sha": "608c6d1ab7acaaf9b0ee304ef919f9a759653d7c70f5c1f6aee4aad4a8107c2b"
 }
