@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ច្រៀង AI</string>
+    <string name="title_activity_main">ច្រៀង AI</string>
+    <string name="package_name">com.chriengai.app</string>
+    <string name="custom_url_scheme">com.chriengai.app</string>
+</resources>
