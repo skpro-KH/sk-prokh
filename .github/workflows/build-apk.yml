@@ -76,8 +76,11 @@ jobs:
           name: ChriengAI-apk
           path: out/*.apk
 
-      - name: Publish GitHub Release (when pushing a tag like v1.0.0)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release (tag v* or push to chrieng-ai-apk branch)
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/chrieng-ai-apk'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('chrieng-ai-v1.0.{0}', github.run_number) }}
+          name: ${{ format('ច្រៀង AI — APK build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
           files: out/*.apk
