@@ -20,13 +20,13 @@
   ],
   "must": false
  },
- "app": "11.4",
+ "app": "11.5",
  "page": "web/app-native.html",
  "notes": [
-  "📱 ទូរសព្ទ៖ អាន Sub លឿនជាងមុនច្រើន — AI អានអក្សរចិនប្រើ CPU ច្រើនស្នូលក្នុងពេលតែមួយ (មុនប្រើតែ 1)",
-  "📱 App ទូរសព្ទថ្មី 8.9៖ ដំឡើងម្ដងទៀត ដើម្បីឲ្យ AI ប្រើគ្រប់ស្នូល CPU (លឿនបំផុត)",
-  "⏱ ក្រោយអានរួច បង្ហាញរយៈពេលអាន ដើម្បីប្រៀបធៀប"
+  "📋 Copy ទាំងអស់តែម្ដង រហូតដល់ 5000+ បន្ទាត់ — ទម្រង់ខ្លី (លេខ + ចិន) Gemini បកប្រែបានច្រើនជាងមុន ៣ ដង",
+  "🧩 Paste ចម្លើយ Gemini ម្ដងមួយផ្នែកបាន (ពេលវាឈប់ សរសេរ «បន្ត») — App បូកបញ្ចូល ហើយដាក់ត្រូវលេខបន្ទាត់ គ្មានរំកិល",
+  "📋 ប៊ូតុងថ្មី «Copy តែបន្ទាត់ដែលខ្វះ» — ធានាគ្រប់ឃ្លា មិនបាត់ចន្លោះណាមួយ"
  ],
- "sig": "nXNGJ4as4lAJzoeZqO485qge2LrHXWMM0ZVT9SJZ364vC5tDNI7uByXuHCLkaW4Gc9n+44n8xbYE67uRIx74cw==",
- "sha": "608c6d1ab7acaaf9b0ee304ef919f9a759653d7c70f5c1f6aee4aad4a8107c2b"
+ "sig": "RysfJSwT0U7NgDEICSy++m4W5ibjSVdPp5i3yqhr0DeE4qF/mIne+mUA0zitAo/HD/o0lrLAm6rKRf1SnQvuKg==",
+ "sha": "e1ddf3eafc7f17c004bf29805a969b1343392c99166c76852bb639d44cbe1139"
 }
