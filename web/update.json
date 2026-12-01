@@ -20,13 +20,13 @@
   ],
   "must": false
  },
- "app": "11.5",
+ "app": "11.6",
  "page": "web/app-native.html",
  "notes": [
-  "📋 Copy ទាំងអស់តែម្ដង រហូតដល់ 5000+ បន្ទាត់ — ទម្រង់ខ្លី (លេខ + ចិន) Gemini បកប្រែបានច្រើនជាងមុន ៣ ដង",
-  "🧩 Paste ចម្លើយ Gemini ម្ដងមួយផ្នែកបាន (ពេលវាឈប់ សរសេរ «បន្ត») — App បូកបញ្ចូល ហើយដាក់ត្រូវលេខបន្ទាត់ គ្មានរំកិល",
-  "📋 ប៊ូតុងថ្មី «Copy តែបន្ទាត់ដែលខ្វះ» — ធានាគ្រប់ឃ្លា មិនបាត់ចន្លោះណាមួយ"
+  "🧠 Google AI (Gemini Free) អាន Sub ចិនជំនួស — ច្បាស់ជាងមុនខ្លាំង (ពេលភ្ជាប់ Gmail ក្នុងផ្ទាំង 🤖 Gemini)",
+  "⚡ អានលឿន៖ ម៉ោង Sub ត្រូវយកពីវីដេអូផ្ទាល់ (ត្រូវគ្រប់បន្ទាត់) · Google អាន 40 រូបក្នុងមួយលើក 3 លើកព្រមគ្នា",
+  "📋 រួចរាល់ → Copy ចិន → Gemini បកប្រែ → Paste ខ្មែរ → 🔊 បង្កើតសំឡេង"
  ],
- "sig": "RysfJSwT0U7NgDEICSy++m4W5ibjSVdPp5i3yqhr0DeE4qF/mIne+mUA0zitAo/HD/o0lrLAm6rKRf1SnQvuKg==",
- "sha": "e1ddf3eafc7f17c004bf29805a969b1343392c99166c76852bb639d44cbe1139"
+ "sig": "Lqbdf+I/kvjxdhF2BxZ/Fj1LQ8h6hMIHAMkF/wEa+sP0FJ1TSA7SX09gOBvIwZIX2b1e20I4XkZCigmDqGATkQ==",
+ "sha": "b6863395b3b4bdf9c7d23b787d0805b0917406adbf5a4ff7d2fc868266acc3c6"
 }

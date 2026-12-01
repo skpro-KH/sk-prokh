@@ -754,7 +754,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.5';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.6';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -2938,7 +2938,20 @@ async function recSnap(seg,snap){if(busy.cancel)return;const cands=[];for(const 
 /* v4.6: strong AI (Gemini vision) reads the subtitle pictures AND translates them with the story context — much more accurate than on-device OCR */
 const gvOn=()=>aiKey()&&S.ocr.ai!==false;
 function snapJpg(snap){const sn=snap[Math.min(snap.length-1,1)]||snap[0],c=sn.canvas,k=Math.min(1,900/c.width),o=document.createElement('canvas');o.width=Math.round(c.width*k);o.height=Math.round(c.height*k);o.getContext('2d').drawImage(c,0,0,o.width,o.height);return o.toDataURL('image/jpeg',.85).split(',')[1]}
-async function gvRead(segs){const todo=segs.filter(x=>x.snapBk);const B=30;let done=0,ctx=[],local=false;
+/* v11.6 GOOGLE AI READ-ONLY (manual mode): Gemini only READS the Chinese (no translation) — 40 pictures per request, 3 requests at once,
+   exact times still come from the phone/PC. The user then copies the Chinese to Gemini, translates, pastes back */
+async function gvReadZh(segs){const todo=segs.filter(x=>x.snapBk),B=40,parts=[];for(let i=0;i<todo.length;i+=B)parts.push(todo.slice(i,i+B));let done=0,local=false;
+ busy.set(`🧠 Google AI កំពុងអាន Sub ចិន 0/${todo.length}`,0);
+ await pool(parts,3,async b=>{if(busy.cancel)return;let ok=false;
+  if(!local)for(let t=0;t<4&&!ok&&!busy.cancel;t++){try{const q=[{text:`Below are ${b.length} pictures in time order, each a crop of the burned-in subtitle area of a Chinese drama. For EACH picture read the subtitle text EXACTLY as written — every character, correct punctuation-free Chinese. Ignore watermarks, logos, channel names, usernames, UI text and blurry background text. If a picture has no subtitle use "". Return {"items":[{"i":0,"zh":"..."}, ...]} with exactly ${b.length} items, i = picture number.`}];
+    b.forEach((x,k)=>{q.push({text:'#'+k});q.push({inlineData:{mimeType:'image/jpeg',data:snapJpg(x.snapBk)}})});
+    const d=await aiLLM(q,null,0);const arr=d.items||d;(Array.isArray(arr)?arr:[]).forEach((r,k)=>{const x=b[r&&r.i!=null?+r.i:k];if(!x||!r)return;x.text=cleanOcr(String(r.zh||''));x.gv=true});ok=true}
+   catch(e){if(busy.cancel)return;if(e.daily){local=true;toast('⚠ '+aiName()+' អស់កូតាថ្ងៃនេះ — អានក្នុងឧបករណ៍ជំនួស',5000);break}
+    if(e.rate||/quota|429|exhausted|rate|503|overload/i.test(e.message)){const w=Math.min(40,Math.max(4,e.wait||10));for(let k=w;k>0&&!busy.cancel;k--){busy.set(`⏳ ${aiName()} រវល់ — បន្តក្នុង ${k}s · ${done}/${todo.length}`,done/todo.length);await sleep(1000)}}else{console.warn('gvReadZh',e);break}}}
+  if(!ok)for(const x of b){if(busy.cancel)return;await recSnap(x,x.snapBk)}
+  done+=b.length;busy.set(`🧠 Google AI កំពុងអាន Sub ចិន ${done}/${todo.length}`,done/todo.length)});
+ for(const x of segs){x.snapBk=null}}
+async function gvRead(segs){if(ASR_FAST)return gvReadZh(segs);const todo=segs.filter(x=>x.snapBk);const B=30;let done=0,ctx=[],local=false;
  for(let i=0;i<todo.length;i+=B){if(busy.cancel)return;const b=todo.slice(i,i+B);busy.set(`🧠 AI ខ្លាំង (${aiName()}) កំពុងអាន & បកប្រែ ${done}/${todo.length}`,done/todo.length);
   const parts=[{text:`You are an expert Chinese→Khmer drama subtitle translator. Below are ${b.length} pictures, in time order, each a crop of the burned-in subtitle area of one moment of a Chinese drama.
 For EACH picture: 1) read the subtitle text EXACTLY as written (keep every character; ignore watermarks, logos, channel names, usernames, UI text, and blurry background text). If there is no subtitle, use "". 2) translate it into natural spoken Khmer ACCURATELY and COMPLETELY — every word and meaning, nothing skipped or invented — using the story context of the surrounding lines (who speaks to whom, relationships) so pronouns and terms of address are right. Keep names consistent.${glossList().length?' Use these name translations: '+glossList().map(g=>g.join(' = ')).join('; ')+'.':''}${ctx.length?'\nEarlier lines for context: '+JSON.stringify(ctx.slice(-8)):''}
@@ -3036,7 +3049,7 @@ async function ocrScan0(only){await ocrInit();const GV=gvOn();
        const sn={canvas:sc,lines};if(cur.n===1||!cur.snap)cur.snap=[sn];else if(cur.n===2&&cur.snap.length===1&&cur.snap[0].first)cur.snap=[sn];else cur.snap.push(sn);if(cur.n===1)sn.first=true}}}
      const nw=performance.now();if(nw-fdt>260){fdt=nw;if(!bgHidden()){P.t=st;draw();ui()}busy.set(`🔤 កំពុងអាន Subtitle លើវីដេអូ ${fmt(st)} / ${fmt(T)}\n${segs.length} បន្ទាត់`,st/T)}};
   /* v9.3 FAST: read the pictures straight from the MP4 file (WebCodecs) as fast as the phone/PC can decode — no playback, works in the background too */
-  let from=c.in;if(!GV){const fz=await ocrFastClip(c,m,reg,cw,ch,cx,feed,()=>pend>6?chain:null,st=>{if(cur)finish(cur,st);cur=null},off,T);if(fz===true){off+=c.out-c.in;continue}if(typeof fz==='number'){from=Math.min(c.out-.05,fz+.05);toast('ℹ អានលឿនឈប់ — បន្តអានតាមការចាក់វីដេអូ',3000)}}
+  let from=c.in;/* v11.6: Google AI reading now uses the FAST file reader too (was: video playback) */{const fz=await ocrFastClip(c,m,reg,cw,ch,cx,feed,()=>pend>6?chain:null,st=>{if(cur)finish(cur,st);cur=null},off,T);if(fz===true){off+=c.out-c.in;continue}if(typeof fz==='number'){from=Math.min(c.out-.05,fz+.05);toast('ℹ អានលឿនឈប់ — បន្តអានតាមការចាក់វីដេអូ',3000)}}
   await setClip(ci,from);el.playbackRate=Math.min(4,+S.ocr.speed||3);
   try{await el.play()}catch(e){}
   /* v7.6: read the exact time of the frame being looked at (requestVideoFrameCallback) — currentTime runs ahead of the picture and made every line start late */
@@ -3791,7 +3804,7 @@ async function manualOpen(fs){if(!fs||!fs.length)return;if(AGO||AUTO_ST||(typeof
  if(S.clips.length&&(S.subs.length||fs.length))auReset();GP_USER=true;try{goPage('pg-vid')}catch(e){}finally{GP_USER=false}
  await addFiles(fs);if(!S.clips.length)return;window.__fastOCR=null;const t0=Date.now();await autoSubTr({noTr:true,quiet:true});
  /* v11.4: tell how fast the reading was and which way (so slow phones can be found) */
- if(S.subs.length&&!busy.cancel){const sec=Math.round((Date.now()-t0)/1e3),dur=Math.round(total()||0),fast=!!(window.__fastOCR&&window.__fastOCR.outN);LS.set('ocrStat',{sec,dur,fast,w:OCRW.w.filter(x=>x.ok).length,n:S.subs.length,v:APP_VER});toast(`⚡ អាន Sub រួច ${S.subs.length} បន្ទាត់ ក្នុង ${sec}s (វីដេអូ ${Math.round(dur/60)}:${String(dur%60).padStart(2,'0')}) · ${fast?'⚡ Fast':'▶ Play'} · AI×${1+OCRW.w.filter(x=>x.ok).length}`,4500)}
+ if(S.subs.length&&!busy.cancel){const sec=Math.round((Date.now()-t0)/1e3),dur=Math.round(total()||0),fast=!!(window.__fastOCR&&window.__fastOCR.outN);LS.set('ocrStat',{sec,dur,fast,w:OCRW.w.filter(x=>x.ok).length,n:S.subs.length,v:APP_VER});toast(`⚡ អាន Sub រួច ${S.subs.length} បន្ទាត់ ក្នុង ${sec}s (វីដេអូ ${Math.round(dur/60)}:${String(dur%60).padStart(2,'0')}) · ${fast?'⚡ Fast':'▶ Play'} · ${gvOn()?'🧠 Google AI អាន':'AI×'+(1+OCRW.w.filter(x=>x.ok).length)}`,4500);if(!gvOn()&&!LS.get('gvTip'))setTimeout(()=>{LS.set('gvTip',1);toast('💡 ចង់ឲ្យ Sub ច្បាស់ជាងនេះ? ភ្ជាប់ Gmail (Gemini Free) ក្នុងផ្ទាំង 🤖 Gemini → Google AI នឹងអាន Sub ចិនជំនួស',7000)},5000)}
  if(!S.subs.length)return toast('⚠ រក Sub ចិនលើវីដេអូមិនឃើញ — អាចកែប្រអប់ 📖 ហើយចុច 🤖 Sub ម្ដងទៀត',5000);
  await seek(0);toast(`✅ អាន Sub ចិនរួច ${S.subs.length} បន្ទាត់ — Copy SRT ទៅ Gemini`,3500);gemSheet()}
 const GMP={part:120,wait:null};
