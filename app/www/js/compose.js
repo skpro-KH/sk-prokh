@@ -47,14 +47,18 @@ window.Compose = (() => {
   async function tts(text, voice, pitch, rate) {
     const key = [text, voice, pitch, rate].join('|');
     if (ttsCache.has(key)) return ttsCache.get(key);
-    const host = getHost();
-    if (!host) throw new Error('មិនទាន់កំណត់ Server សំឡេង');
-    let r;
-    try {
-      r = await fetch(host + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice, pitch: Math.round(pitch), rate: Math.round(rate) }) });
-    } catch { throw new Error('ត្រូវការអ៊ីនធឺណិតសម្រាប់សំឡេង AI'); }
-    if (!r.ok) throw new Error('Server សំឡេងមិនឆ្លើយ (' + r.status + ')');
-    const ab = await r.arrayBuffer();
+    let ab;
+    if (window.EdgeTTS && EdgeTTS.native) {
+      ab = await EdgeTTS.speak(text, voice, rate, pitch); // straight to Microsoft from the phone
+    } else {
+      const host = getHost();
+      if (!host) throw new Error('មិនទាន់កំណត់ Server សំឡេង');
+      let r;
+      try { r = await fetch(host + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice, pitch: Math.round(pitch), rate: Math.round(rate) }) }); }
+      catch { throw new Error('ត្រូវការអ៊ីនធឺណិតសម្រាប់សំឡេង AI'); }
+      if (!r.ok) { let m = r.status; try { m = (await r.json()).error || m; } catch {} throw new Error('Server សំឡេង: ' + m); }
+      ab = await r.arrayBuffer();
+    }
     decodeCtx = decodeCtx || new OfflineAudioContext(1, 1, 44100);
     const buf = await decodeCtx.decodeAudioData(ab);
     const trimmed = trim(buf);
@@ -105,7 +109,7 @@ window.Compose = (() => {
         if (opts.voice === 'm') pitch = pitch * 0.8;
         jobs.push({ si, li, ci, text: c, pitch: Math.max(-40, Math.min(45, pitch)), rate: rateBase });
       })));
-      await pool(jobs, 4, async (j) => { j.buf = await tts(j.text, VOICES[opts.voice], j.pitch, j.rate); }, (p) => onProgress(0.05 + p * 0.45, 'voice'));
+      await pool(jobs, window.EdgeTTS && EdgeTTS.native ? 3 : 4, async (j) => { j.buf = await tts(j.text, VOICES[opts.voice], j.pitch, j.rate); }, (p) => onProgress(0.05 + p * 0.45, 'voice'));
     }
 
     sections.push({ type: 'intro', bars: 4, lines: [] });
@@ -223,5 +227,5 @@ window.Compose = (() => {
     all: async () => { const d = await db(); return new Promise((res) => { const out = []; const c = d.transaction('songs').objectStore('songs').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out.push(cur.value); cur.continue(); } else res(out.sort((a, b) => b.created - a.created)); }; }); },
   };
 
-  return { compose, parseLyrics, toMp3, art, store, VOICES, getHost };
+  return { compose, parseLyrics, toMp3, art, store, VOICES, getHost, tts };
 })();

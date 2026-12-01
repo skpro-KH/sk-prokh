@@ -401,22 +401,22 @@
         <div class="set-row"><span>Key ID</span><b style="font-family:monospace">${S.lic.kid}</b></div>
         <div class="set-row"><span>Device ID</span><b style="font-family:monospace" id="s-dev">${dev} 📋</b></div>
       </div>
-      <div class="card"><div class="label">🎤 Server សំឡេង AI ខ្មែរ</div>
+      <div class="card"><div class="label">🎤 សំឡេង AI ខ្មែរ <span class="hint">${window.EdgeTTS && EdgeTTS.native ? 'ភ្ជាប់ Microsoft ផ្ទាល់' : 'តាម Server'}</span></div>
         <input class="input" id="s-host" value="${esc(host)}" placeholder="https://….workers.dev">
-        <p class="sub" style="font-size:12px;margin:8px 0 0">ប្រើ Cloudflare Worker SK ProKH របស់អ្នក (/tts) — សំឡេង Piseth / Sreymom ឥតគិតថ្លៃ។ ភ្លេង និងការថតសំឡេងដំណើរការដោយគ្មានអ៊ីនធឺណិត។</p>
+        <p class="sub" style="font-size:12px;margin:8px 0 0">App ភ្ជាប់ទៅ Microsoft ផ្ទាល់ពីទូរសព្ទ (ដូច SK ProKH) — Server ខាងលើប្រើតែពេល browser។ ភ្លេង និងការថតសំឡេងដំណើរការដោយគ្មានអ៊ីនធឺណិត។</p>
         <button class="btn ghost" id="s-test" style="margin-top:10px">🔊 សាកល្បងសំឡេង</button></div>
       <a class="btn gold" href="${License.TG_URL}" target="_blank" style="text-decoration:none;margin-bottom:12px">✈ ទាក់ទង Admin — @wang_linkh</a>
       <button class="btn ghost" id="s-out">ចេញពី License</button>
-      <p class="sub" style="text-align:center;margin-top:14px">ច្រៀង AI v2.0</p></div>`;
+      <p class="sub" style="text-align:center;margin-top:14px">ច្រៀង AI v2.1</p></div>`;
     $('#s-dev').onclick = () => copy(dev);
     $('#s-host').onchange = (e) => { localStorage.setItem('ch_tts', e.target.value.trim()); toast('✅ បានរក្សាទុក'); };
     $('#s-test').onclick = async () => {
       const b = $('#s-test'); b.disabled = true; b.innerHTML = '<span class="spinner"></span>';
       try {
-        const r = await fetch(Compose.getHost() + '/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'សួស្តី នេះគឺជាសំឡេងច្រៀង AI', voice: Compose.VOICES.f }) });
-        if (!r.ok) throw new Error(r.status);
-        const a = new Audio(URL.createObjectURL(await r.blob())); a.play(); toast('✅ Server សំឡេងដំណើរការ');
-      } catch (e) { toast('❌ ភ្ជាប់ Server សំឡេងមិនបាន (' + e.message + ')', true); }
+        const buf = await Compose.tts('សួស្តី នេះគឺជាសំឡេងច្រៀង AI', Compose.VOICES.f, 0, 0);
+        const ac = new AudioContext(); const src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination); src.start();
+        toast('✅ សំឡេង AI ដំណើរការ');
+      } catch (e) { toast('❌ ' + e.message, true); }
       b.disabled = false; b.textContent = '🔊 សាកល្បងសំឡេង';
     };
     $('#s-out').onclick = () => { if (confirm('ចេញពី License? (បទដែលបានបង្កើតនៅតែមាន)')) { License.logout(); location.reload(); } };
