@@ -450,6 +450,7 @@ html.upd-red [data-m="upd"] i{position:relative}html.upd-red [data-m="upd"] i::a
 html.apkpc #stepBar{margin:0 0 10px;padding:8px}html.apkpc #stepBar button{min-width:96px;padding:8px}html.apkpc #stepBar button b{font-size:13px}html.apkpc #stepBar button i{font-size:22px}
 
 @media (max-width:820px){#updBar{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 92px)}}
+[data-r="auto"],[data-t="auto"],#stMan,#akGo,#navAuto{display:none!important}
 </style>
 </head>
 <body>
@@ -754,7 +755,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.6';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.7';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -2950,6 +2951,12 @@ async function gvReadZh(segs){const todo=segs.filter(x=>x.snapBk),B=40,parts=[];
     if(e.rate||/quota|429|exhausted|rate|503|overload/i.test(e.message)){const w=Math.min(40,Math.max(4,e.wait||10));for(let k=w;k>0&&!busy.cancel;k--){busy.set(`⏳ ${aiName()} រវល់ — បន្តក្នុង ${k}s · ${done}/${todo.length}`,done/todo.length);await sleep(1000)}}else{console.warn('gvReadZh',e);break}}}
   if(!ok)for(const x of b){if(busy.cancel)return;await recSnap(x,x.snapBk)}
   done+=b.length;busy.set(`🧠 Google AI កំពុងអាន Sub ចិន ${done}/${todo.length}`,done/todo.length)});
+ /* v11.7 NO LINE LEFT: pictures that came back empty (or were missing in the answer) are read AGAIN — Gemini in small groups of 8, then the phone's own reader */
+ let again=todo.filter(x=>!x.text);if(again.length&&!busy.cancel&&!local){busy.set(`🔁 អានម្ដងទៀត ${again.length} បន្ទាត់ដែលមិនច្បាស់...`,null);const pp=[];for(let i=0;i<again.length;i+=8)pp.push(again.slice(i,i+8));
+  await pool(pp,3,async b=>{for(let t=0;t<3&&!busy.cancel;t++){try{const q=[{text:`Each picture below is a crop of a Chinese drama's subtitle area. Look VERY carefully: read any Chinese subtitle text exactly (every character, even a single character like 嗯 好 啊). Ignore watermarks/logos/usernames. Only if there is truly no subtitle text use "". Return {"items":[{"i":0,"zh":"..."}]} with ${b.length} items.`}];
+    b.forEach((x,k)=>{q.push({text:'#'+k});q.push({inlineData:{mimeType:'image/jpeg',data:snapJpg(x.snapBk)}})});const d=await aiLLM(q,null,0);const arr=d.items||d;(Array.isArray(arr)?arr:[]).forEach((r,k)=>{const x=b[r&&r.i!=null?+r.i:k];if(x&&r&&r.zh)x.text=cleanOcr(String(r.zh))});break}
+   catch(e){if(busy.cancel||e.daily)return;await sleep(Math.min(30,Math.max(4,e.wait||8))*1e3)}}})}
+ again=todo.filter(x=>!x.text);for(const x of again){if(busy.cancel)break;await recSnap(x,x.snapBk)}
  for(const x of segs){x.snapBk=null}}
 async function gvRead(segs){if(ASR_FAST)return gvReadZh(segs);const todo=segs.filter(x=>x.snapBk);const B=30;let done=0,ctx=[],local=false;
  for(let i=0;i<todo.length;i+=B){if(busy.cancel)return;const b=todo.slice(i,i+B);busy.set(`🧠 AI ខ្លាំង (${aiName()}) កំពុងអាន & បកប្រែ ${done}/${todo.length}`,done/todo.length);
@@ -3799,7 +3806,7 @@ let AUTO_ST=false;
    Gemini, copies Gemini's Khmer answer back here, and the app makes the Khmer voice from it. Works for any length (split in parts). */
 /* v10.1 MANUAL (default): add a video → the app ONLY reads the Chinese Sub. You copy / download the Chinese SRT, translate it yourself in Gemini,
    paste the Khmer SRT back → 🔊 make the voice → listen → ⬇ download when YOU want. Nothing else runs by itself. */
-const MANUAL=()=>LS.get('manualGem',true)!==false;
+const MANUAL=()=>true;/* v11.7: Auto mode removed — always: read Sub → copy → Gemini → paste → voice */
 async function manualOpen(fs){if(!fs||!fs.length)return;if(AGO||AUTO_ST||(typeof AUTO!=='undefined'&&AUTO.run))return toast('⏳ កំពុងធ្វើការ — រង់ចាំបន្តិច');
  if(S.clips.length&&(S.subs.length||fs.length))auReset();GP_USER=true;try{goPage('pg-vid')}catch(e){}finally{GP_USER=false}
  await addFiles(fs);if(!S.clips.length)return;window.__fastOCR=null;const t0=Date.now();await autoSubTr({noTr:true,quiet:true});
@@ -3876,9 +3883,8 @@ function gemSheet(){const L=S.subs.filter(s=>s.src&&s.src.trim());
  const items=(a,from)=>a.map((s,i)=>({n:from+i+1,s})),missing=()=>L.map((s,i)=>({n:i+1,s})).filter(x=>!(x.s.km&&/[ក-៿]/.test(x.s.km)));
  sheet(`<h4>🤖 Gemini — Copy ចិន → Paste ខ្មែរ</h4>
   <div style="padding:10px;border-radius:14px;background:linear-gradient(135deg,rgba(26,86,219,.35),rgba(247,198,75,.18));border:1px solid rgba(247,198,75,.45);margin-bottom:10px">
-   <button class="btn r" id="gmAuto" style="width:100%;font-weight:800;font-size:15px">⚡ Gemini AI ឥតគិតថ្លៃ — បកប្រែ + បង្កើតសំឡេង Auto</button>
-   <div class="note" style="margin:6px 0 0">${K('kGem')?'✓ Gemini Key ភ្ជាប់រួច — មិនបាច់ Copy/Paste ទេ · ចុចម្ដងគត់':'🔷 ត្រូវភ្ជាប់ Gmail ម្ដងគត់ (Key ឥតគិតថ្លៃពី Google AI Studio) · ក្រោយមកចុចម្ដងគត់'}</div></div>
-  <div class="note" style="opacity:.8">— ឬធ្វើដោយដៃ (Copy → Gemini → Paste) —</div>
+   ${K('kGem')?'<div style="font-weight:800">✓ 🧠 Google AI អាន Sub ចិន (ច្បាស់បំផុត)</div>':'<button class="btn r" id="gmAuto" style="width:100%;font-weight:800;font-size:15px">🔷 ភ្ជាប់ Gmail — ឲ្យ Google AI អាន Sub ចិនច្បាស់ 100%</button>'}
+   <div class="note" style="margin:6px 0 0">${K('kGem')?'វីដេអូបន្ទាប់ Google នឹងអាន Sub ជំនួសទូរសព្ទ':'ម្ដងគត់ · ឥតគិតថ្លៃ · ក្រោយមកដាក់វីដេអូ Google អាន Sub ចិនឲ្យ'}</div></div>
   <div class="note" style="line-height:1.7">① ចុច <b>📋 Copy</b> → ② ចុច <b>🌐 បើក Gemini</b> ហើយ Paste (Ctrl+V) → Enter<br>③ Gemini ឆ្លើយក្នុង <b>ប្រអប់មួយ</b> → ចុចប៊ូតុង <b>📋 Copy</b> នៅជ្រុងខាងលើស្ដាំនៃប្រអប់នោះ → ④ Paste ក្នុងប្រអប់ខាងក្រោម → ⑤ <b>🔊 បង្កើតសំឡេងខ្មែរ</b>${parts.length>1?`<br>ℹ Sub វែង ${L.length} បន្ទាត់ — Copy ទាំងអស់តែម្ដងបាន · បើ Gemini ឈប់ពាក់កណ្ដាល សរសេរ <b>បន្ត</b> ហើយ Paste ចម្លើយនីមួយៗចូលប្រអប់ខាងក្រោម (App បូកបញ្ចូលគ្នា) · ឬ Copy ម្ដង ${PART} បន្ទាត់`:''}</div>
   <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn r" id="gmAll" style="font-weight:800">📋 Copy ទាំងអស់តែម្ដង (${L.length} បន្ទាត់)</button><button class="btn r" id="gmMiss" style="font-weight:800;display:none">📋 Copy តែបន្ទាត់ដែលខ្វះ</button>${parts.length>1?parts.map(([i,p],k)=>`<button class="btn" data-gp="${k}">📋 ${k+1}/${parts.length} (${i+1}–${i+p.length})</button>`).join(''):''}<button class="btn g" id="gmOpen">🌐 បើក Gemini</button><button class="btn g" id="gmZh">⬇ ទាញយក SRT ចិន</button><button class="btn g" id="gmFile">📂 បើក .srt ខ្មែរ</button></div>
   <textarea id="gmIn" rows="7" placeholder="Paste ចម្លើយ Gemini នៅទីនេះ (Paste ម្ដងមួយផ្នែកក៏បាន)…&#10;1|អត្ថបទខ្មែរ…&#10;2|អត្ថបទខ្មែរ…" style="width:100%;margin-top:10px;box-sizing:border-box;font-size:14px"></textarea>
@@ -3890,7 +3896,7 @@ function gemSheet(){const L=S.subs.filter(s=>s.src&&s.src.trim());
   if(!m.size){$('#gmInfo').innerHTML='ℹ មិនទាន់ឃើញការបកប្រែ — Paste ចម្លើយ Gemini (បន្ទាត់ «លេខ|ខ្មែរ» ឬ SRT) ម្ដងទៀត';return 0}
   subChanged();try{renderSubs()}catch(e){}const miss=L.map((s,i)=>(!s.km||!/[ក-៿]/.test(s.km))?i+1:0).filter(Boolean);
   $('#gmInfo').innerHTML=`✅ ដាក់ ${n} បន្ទាត់ · មានខ្មែររួច ${L.length-miss.length}/${L.length}`+(miss.length?`<br>⚠ នៅខ្វះ: ${miss.slice(0,25).join(', ')}${miss.length>25?' …':''} ${miss.length<=L.length/2?'— ខ្វះតិចតួច: App នឹងបកប្រែដោយ Google ពេលបង្កើតសំឡេង':''}`:' 🎉');$('#gmVoice').disabled=false;$('#gmIn').value='';paintMiss();buzz(20);return n};
- $('#gmAuto').onclick=async()=>{if(!K('kGem')){closeSheet();return gemLink()}closeSheet();const ok=await gemAutoTr(L);if(ok&&!busy.cancel){STEPX.copied=true;await genAll()}else gemSheet()};
+ if($('#gmAuto'))$('#gmAuto').onclick=()=>{closeSheet();gemLink()};
  $('#gmApply').onclick=apply;const paintMiss=()=>{const k=missing().length,b=$('#gmMiss');if(!b)return;b.style.display=k&&k<L.length?'':'none';b.textContent=`📋 Copy តែបន្ទាត់ដែលខ្វះ (${k})`};paintMiss();
  $('#gmMiss').onclick=async()=>{const mi=missing();if(!mi.length)return toast('✓ គ្មានបន្ទាត់ខ្វះ');const ok=await gemCopy(gemPromptC(mi));toast(ok?`📋 Copy ${mi.length} បន្ទាត់ដែលខ្វះ — Paste ក្នុង Gemini ហើយ Paste ចម្លើយមកវិញ`:'✕ Copy មិនបាន',4500)};
  if($('#gmAll'))$('#gmAll').onclick=async()=>{const ok=await gemCopy(gemPromptC(items(L,0)));if(ok)STEPX.copied=true;toast(ok?`📋 Copy ទាំងអស់រួច (${L.length} បន្ទាត់) — Paste ក្នុង Gemini · បើ Gemini ឈប់ពាក់កណ្ដាល សរសេរ «continue» ឲ្យវាបន្ត`:'✕ Copy មិនបាន',5000);if(ok)$('#gmAll').textContent='✓ '+$('#gmAll').textContent.replace(/^✓ /,'')};$('#gmZh').onclick=()=>{const nm=((S.clips[0]&&S.clips[0].m.name)||'video').replace(/\.[^.]+$/,'');shareOrDownload(new File([L.map((x,i)=>`${i+1}\n${srtTm(x.start)} --> ${srtTm(x.end)}\n${(prepSrc(x.src)||x.src).replace(/\s*\n\s*/g,' ')}\n`).join('\n')],nm+'_chinese.srt',{type:'text/plain'}))};$('#gmFile').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.srt,.txt,text/plain';i.onchange=async()=>{const f=i.files[0];if(!f)return;$('#gmIn').value=await f.text();apply()};i.click()};$('#gmIn').addEventListener('paste',()=>setTimeout(()=>{if($('#gmIn').value.trim().length>10)apply()},60));
