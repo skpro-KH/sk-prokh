@@ -755,7 +755,7 @@ const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase(
 function secMsGec(unix){let t=unix+11644473600;t-=t%300;t*=1e9/100;const s=BigInt(Math.round(t)).toString()+TRUSTED_CLIENT_TOKEN;const data=new TextEncoder().encode(s);
  const dig=shaDigest(data);const[c1,c2]=cs64(data,dig);const cb=new Uint8Array(8);const cv=new DataView(cb.buffer);cv.setUint32(0,c1,true);cv.setUint32(4,c2,true);return hex(cb)+'-'+hex(dig)}
 
-const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.8';const SS=window.speechSynthesis||null;
+const NATIVE=!!window.DubNative;const PC=(()=>{try{return !!JSON.parse(window.DubNative.info()).pc}catch(e){return false}})();if(PC||(!window.DubNative&&matchMedia('(min-width:1000px) and (pointer:fine)').matches))document.documentElement.classList.add('pc');const APP_VER='11.9';const SS=window.speechSynthesis||null;
 let skew=0;const nCb=new Map();window.__dubTts=(id,b64,err,status,date)=>{const f=nCb.get(id);if(f){nCb.delete(id);f({b64,err,status,date})}};
 const muid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const ridH=()=>crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):muid().toLowerCase();
@@ -1016,7 +1016,9 @@ const CJK=/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
 function ttsText(t){return cleanTags(t).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200B}-\u{200D}\u{2060}\u{FEFF}]/gu,'').replace(/[“”«»„]/g,'"').replace(/[‘’]/g,"'").replace(/([!?។,.…~])\1+/g,'$1').replace(/\s+/g,' ').trim()}
 const speakable=t=>/[\p{L}\p{N}]/u.test(t||'');
 const needsTr=s=>!!s.km&&CJK.test(s.km)&&!hasKh(s.km);
-function lineParams(s){const sp=spOf(s);const j=S.mix.jit?{p:hashN(s.id)%30-8,r:hashN(s.id+'r')%9}:{p:0,r:0};const st=SPEAK[s.sty||sp.sty||'normal']||SPEAK.normal,em=S.mix.emo!==false?emoOf(s.km):{r:0,p:0,v:1};
+function lineParams(s){const sp=spOf(s);const j=S.mix.jit?{p:hashN(s.id)%30-8,r:hashN(s.id+'r')%9}:{p:0,r:0};const st=SPEAK[s.sty||sp.sty||'normal']||SPEAK.normal,em0=S.mix.emo!==false?emoOf(s.km):{r:0,p:0,v:1};
+ /* v11.9 🎭: with voice-match on, each line follows how LOUD the actor said it (shout → stronger, faster, a bit higher · whisper → softer, slower) */
+ const lv=S.castFull&&s.lv>0?s.lv:1,em=lv===1?em0:{r:em0.r+(lv>1.7?6:lv>1.3?3:lv<.5?-5:lv<.75?-2:0),p:em0.p+(lv>1.7?8:lv>1.3?3:lv<.5?-3:0),v:em0.v*clamp(Math.pow(lv,.3),.82,1.22)};
  return{text:ttsText(s.km),voice:sp.voice,rate:clamp((sp.rate|0)+j.r+st[1]+em.r,-45,70),pitch:clamp((sp.pitch|0)+j.p+st[2]+em.p,-50,55),vol:+(st[3]*em.v).toFixed(2),fx:st[4]||'',slot:+roomOf(s).toFixed(2),max:S.mix.maxRate,nat:S.mix.fast===true?0:1,kv:kiriVoice(sp.voice),...(s.fit?{fit:s.fit}:{}),vm:sp.vm||'off',mk:sp.vm==='match'?(sp.prof?sp.prof.f0+':'+(sp.prof.bands||[]).join(','):'np'):sp.vm==='real'?(sp.ref||'nr'):''}}
 function roomOf(s){const d=Math.max(.4,s.end-s.start);if(S.mix.sync!==false){const i=S.subs.indexOf(s),n=i>=0?S.subs[i+1]:null;const gap=n?n.start-s.end:.8;return Math.max(.4,Math.min(d+Math.min(.8,Math.max(.12,gap)),n?n.start-s.start-.04:d+.8))}if(S.mix.smart===false)return d;const i=S.subs.indexOf(s),n=i>=0?S.subs[i+1]:null;const lim=n?n.start-s.start-.08:Math.min(d+1.5,(total()||1e9)-s.start);return Math.max(d,Math.min(d+1.5,lim))}
 const lineKey=s=>s.hum?'hum:'+s.hum:JSON.stringify(lineParams(s));
@@ -1961,7 +1963,7 @@ async function autoGender(parts){if(!S.subs.length)return;sortSubs();if(S.asr.ca
  const restW=W.slice(1);restW.forEach(g=>{if(g.kw>=.2&&!restW.some(x=>x.role==='villainess'))g.role='villainess';else g.role=g.hz<185?(g.loud<.85?'grandma':'aunt'):'sup_f'});
  groups.filter(g=>g.c==='child').forEach(g=>g.role='child');
  const sps=[],used={};groups.sort((a,b)=>b.n-a.n).forEach(g=>{const sp={id:'p'+uid(),pitch:0,rate:0};applyRole(sp,g.role);used[g.role]=(used[g.role]||0)+1;if(used[g.role]>1)sp.name+=' '+used[g.role];sp.g=g.c;sp.auto=true;sps.push(sp);g.sp=sp});
- S.speakers=sps.length?sps:[{id:'p'+uid(),name:'🦸 តួឯកប្រុស',voice:PIS,pitch:0,rate:0}];groups.forEach(g=>g.idx.forEach(i=>S.subs[i].sp=g.sp.id));
+ S.speakers=sps.length?sps:[{id:'p'+uid(),name:'🦸 តួឯកប្រុស',voice:PIS,pitch:0,rate:0}];groups.forEach(g=>g.idx.forEach(i=>{S.subs[i].sp=g.sp.id;S.subs[i].rms=+F[i].rms.toFixed(5)}));
  MIX.dirty=true;save();renderSpeakers();renderSubs();toast('🧠 ស្គាល់តួរួច: '+S.speakers.map(p=>p.name+' ('+S.subs.filter(s=>s.sp===p.id).length+')').join(' · ')+' — ចុចកែបានក្នុង 🔊',6000)}
 chips($('#castChips'),[['pis','👨 ពិសិដ្ឋតែម្នាក់'],['srm','👩 ស្រីមុំតែម្នាក់'],['simple','👫 ពិសិដ្ឋ & ស្រីមុំ (ប្រុស/ស្រី)'],['full','🎭 តួច្រើន (ឯក · ឆ្នាស់ · ក្មេង · ចាស់)']],()=>S.asr.cast||'simple',v=>{S.asr.cast=v;save();
  if(v==='pis'||v==='srm'){if(S.subs.length)castOne(v,true);return}if(S.subs.length&&S.subs.every(s=>s.f0>0)){if(v==='simple')castSimple(true);else toast('ចុច 🧠 ដើម្បីស្គាល់តួច្រើន')}});
@@ -3809,7 +3811,7 @@ let AUTO_ST=false;
 const MANUAL=()=>true;/* v11.7: Auto mode removed — always: read Sub → copy → Gemini → paste → voice */
 async function manualOpen(fs){if(!fs||!fs.length)return;if(AGO||AUTO_ST||(typeof AUTO!=='undefined'&&AUTO.run))return toast('⏳ កំពុងធ្វើការ — រង់ចាំបន្តិច');
  if(S.clips.length&&(S.subs.length||fs.length))auReset();GP_USER=true;try{goPage('pg-vid')}catch(e){}finally{GP_USER=false}
- await addFiles(fs);if(!S.clips.length)return;window.__fastOCR=null;const t0=Date.now();await autoSubTr({noTr:true,quiet:true});
+ S.castFull=false;await addFiles(fs);if(!S.clips.length)return;window.__fastOCR=null;const t0=Date.now();await autoSubTr({noTr:true,quiet:true});
  /* v11.4: tell how fast the reading was and which way (so slow phones can be found) */
  if(S.subs.length&&!busy.cancel){const sec=Math.round((Date.now()-t0)/1e3),dur=Math.round(total()||0),fast=!!(window.__fastOCR&&window.__fastOCR.outN);LS.set('ocrStat',{sec,dur,fast,w:OCRW.w.filter(x=>x.ok).length,n:S.subs.length,v:APP_VER});toast(`⚡ អាន Sub រួច ${S.subs.length} បន្ទាត់ ក្នុង ${sec}s (វីដេអូ ${Math.round(dur/60)}:${String(dur%60).padStart(2,'0')}) · ${fast?'⚡ Fast':'▶ Play'} · ${gvOn()?'🧠 Google AI អាន':'AI×'+(1+OCRW.w.filter(x=>x.ok).length)}`,4500);if(!gvOn()&&!LS.get('gvTip'))setTimeout(()=>{LS.set('gvTip',1);toast('💡 ចង់ឲ្យ Sub ច្បាស់ជាងនេះ? ភ្ជាប់ Gmail (Gemini Free) ក្នុងផ្ទាំង 🤖 Gemini → Google AI នឹងអាន Sub ចិនជំនួស',7000)},5000)}
  if(!S.subs.length)return toast('⚠ រក Sub ចិនលើវីដេអូមិនឃើញ — អាចកែប្រអប់ 📖 ហើយចុច 🤖 Sub ម្ដងទៀត',5000);
@@ -3900,7 +3902,7 @@ function gemSheet(){const L=S.subs.filter(s=>s.src&&s.src.trim());
  $('#gmApply').onclick=apply;const paintMiss=()=>{const k=missing().length,b=$('#gmMiss');if(!b)return;b.style.display=k&&k<L.length?'':'none';b.textContent=`📋 Copy តែបន្ទាត់ដែលខ្វះ (${k})`};paintMiss();
  $('#gmMiss').onclick=async()=>{const mi=missing();if(!mi.length)return toast('✓ គ្មានបន្ទាត់ខ្វះ');const ok=await gemCopy(gemPromptC(mi));toast(ok?`📋 Copy ${mi.length} បន្ទាត់ដែលខ្វះ — Paste ក្នុង Gemini ហើយ Paste ចម្លើយមកវិញ`:'✕ Copy មិនបាន',4500)};
  if($('#gmAll'))$('#gmAll').onclick=async()=>{const ok=await gemCopy(gemPromptC(items(L,0)));if(ok)STEPX.copied=true;toast(ok?`📋 Copy ទាំងអស់រួច (${L.length} បន្ទាត់) — Paste ក្នុង Gemini · បើ Gemini ឈប់ពាក់កណ្ដាល សរសេរ «continue» ឲ្យវាបន្ត`:'✕ Copy មិនបាន',5000);if(ok)$('#gmAll').textContent='✓ '+$('#gmAll').textContent.replace(/^✓ /,'')};$('#gmZh').onclick=()=>{const nm=((S.clips[0]&&S.clips[0].m.name)||'video').replace(/\.[^.]+$/,'');shareOrDownload(new File([L.map((x,i)=>`${i+1}\n${srtTm(x.start)} --> ${srtTm(x.end)}\n${(prepSrc(x.src)||x.src).replace(/\s*\n\s*/g,' ')}\n`).join('\n')],nm+'_chinese.srt',{type:'text/plain'}))};$('#gmFile').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.srt,.txt,text/plain';i.onchange=async()=>{const f=i.files[0];if(!f)return;$('#gmIn').value=await f.text();apply()};i.click()};$('#gmIn').addEventListener('paste',()=>setTimeout(()=>{if($('#gmIn').value.trim().length>10)apply()},60));
- $('#gmVoice').onclick=async()=>{if($('#gmIn').value.trim())apply();closeSheet();if(GMP.wait){const w=GMP.wait;GMP.wait=null;w();return}try{castPick(FLOW.cast||'simple');setMode(FLOW.orig||'mute');subChanged()}catch(e){}const ok=await genAll();if(ok!==false){await seek(0);toast('✅ សំឡេងខ្មែររួច — ចុច ▶ ស្ដាប់ ហើយ ⬇ ទាញយក ពេលចង់',5000);try{showAct()}catch(e){}}}}
+ $('#gmVoice').onclick=async()=>{if($('#gmIn').value.trim())apply();closeSheet();if(GMP.wait){const w=GMP.wait;GMP.wait=null;w();return}if(FLOW.cast==='full'&&!S.castFull){try{await castMatch(true)}catch(e){if(busy.cancel)return;toast('✕ '+e.message)}}try{castPick(FLOW.cast||'simple');setMode(FLOW.orig||'mute');subChanged()}catch(e){}const ok=await genAll();if(ok!==false){await seek(0);toast('✅ សំឡេងខ្មែររួច — ចុច ▶ ស្ដាប់ ហើយ ⬇ ទាញយក ពេលចង់',5000);try{showAct()}catch(e){}}}}
 function gemWait(it){return new Promise(res=>{GMP.wait=res;if(it)it.msg='⏸ រង់ចាំ Gemini — Copy Sub → Paste ខ្មែរ (ចុច 🤖 Gemini)';auPaint();gemSheet()})}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#gemBtn'))gemSheet()});
 /* v10.5 STEP BAR ①–⑥ (phone + PC): always shows where you are and what to tap next — each step is a button */
@@ -3938,7 +3940,7 @@ document.addEventListener('click',async e=>{const x=e.target.closest&&e.target.c
  if(k===0)return $(window.__apk?'#auFile':'#vidFile').click();if(!S.clips.length)return toast('① ដាក់វីដេអូជាមុនសិន');
  if(k===1){if(!S.subs.some(s=>s.src))return manualOpen0();return gemSheet()}
  if(k===2||k===3){gemSheet();if(k===3)setTimeout(()=>{const a=$('#gmIn');if(a)a.focus()},300);return}
- if(k===4){if(!S.subs.some(s=>s.km&&/[ក-៿]/.test(s.km)))return toast('④ Paste SRT ខ្មែរពី Gemini ជាមុនសិន',3500);try{castPick(FLOW.cast||'simple');setMode(FLOW.orig||'mute');subChanged()}catch(e){}const ok=await genAll();if(ok!==false){await seek(0);toast('✅ សំឡេងខ្មែររួច — ចុច ▶ ស្ដាប់ ហើយ ⑥ ទាញយក',4500)}return}
+ if(k===4){if(!S.subs.some(s=>s.km&&/[ក-៿]/.test(s.km)))return toast('④ Paste SRT ខ្មែរពី Gemini ជាមុនសិន',3500);if(FLOW.cast==='full'&&!S.castFull){try{await castMatch(true)}catch(e){if(busy.cancel)return;toast('✕ '+e.message)}}try{castPick(FLOW.cast||'simple');setMode(FLOW.orig||'mute');subChanged()}catch(e){}const ok=await genAll();if(ok!==false){await seek(0);toast('✅ សំឡេងខ្មែររួច — ចុច ▶ ស្ដាប់ ហើយ ⑥ ទាញយក',4500)}return}
  if(k===5){const st=stepState();if(st.sp&&st.vo<st.sp&&!(await ask(`⚠ នៅ ${st.sp-st.vo} បន្ទាត់មិនទាន់មានសំឡេង — ទាញយកដដែល?`,'ទាញយក')))return;lastFile=null;await $('#expBtn').onclick();if(lastFile)STEPX.exported=true;stepPaint()}});
 async function manualOpen0(){await autoSubTr({noTr:true,quiet:true});if(S.subs.length){await seek(0);gemSheet()}else toast('⚠ រក Sub ចិនមិនឃើញ — អាចកែប្រអប់ 📖 ហើយសាកម្ដងទៀត',5000)}
 setInterval(stepPaint,700);
@@ -3975,7 +3977,7 @@ html.apkpc:not(.apkph) #ctIn{height:170px}html.apkpc:not(.apkph) .ct-v{height:52
  $('#ctIn').addEventListener('click',e=>{const b=e.target.closest('.ct-b');if(!b)return;buzz();const s=S.subs.find(x=>x.id===b.dataset.id);if(!s)return;
   if(b.dataset.a){const p=CT.sc.find(q=>q.s===s);(async()=>{await seek(p?p.at:s.start);play()})();return}editSub(s.id)});
  $('#ctTools').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;buzz();const t=b.dataset.t;
-  if(t==='set')return $('#setBtn').click();if(t==='txt'){GP_USER=true;try{goPage('pg-sub')}finally{GP_USER=false}return}
+  if(t==='cast')return castSheet();if(t==='set')return $('#setBtn').click();if(t==='txt'){GP_USER=true;try{goPage('pg-sub')}finally{GP_USER=false}return}
   const M={blur:[/Blur — បិទអក្សរ/,'◐ Blur — អូសប្រអប់លើវីដេអូ'],logo:[/Logo \/ Watermark/,'🏷 Logo'],sty:[/រចនា Subtitle/,'🔤 Subtitle ខ្មែរលើវីដេអូ'],mq:[/អក្សររត់/,'📢 អក្សររត់'],erase:[/AI លុប Sub ចិន/,'🧠 AI លុប Sub ចិន']}[t];
   if(M){if(t==='sty'&&!S.style.show){S.style.show=true;save();draw()}openDock('pg-exp',M[0],M[1])}});
  addEventListener('resize',()=>ctDraw(true));ctDraw(true)}
@@ -4000,11 +4002,25 @@ function ctNow(){const id=(S.subs.find(s=>P.t>=s.start&&P.t<s.end)||{}).id;if(CT
 function ctSync(){const sc=$('#ctSc');if(!sc)return;const L=Math.round(P.t*CT.pps);if(Math.abs(sc.scrollLeft-L)>1){CT.prog=true;sc.scrollLeft=L}ctNow()}
 function ctTools(){const b=$('#ctTools');if(!b)return;const st=stepState();
  const T=[['📥','ដាក់វីដេអូ',S.clips.length?'✓':''],['🔤','អាន Sub',st.n?st.n+'':''],['📋','Copy',st.done[2]?'✓':''],['📝','Paste ខ្មែរ',st.n?`${st.km}/${st.n}`:''],['🔊','សំឡេង',st.sp?`${st.vo}/${st.sp}`:''],['⬇','ទាញយក',STEPX.exported?'✓':''],...(st.vo?[['🩺','Sync',(()=>{const n=syncCheck().bad.length;return n?'⚠ '+n:'✓'})()]]:[])];
- const X=[['txt','📝','អត្ថបទ'],['sty','🔤','អក្សរខ្មែរ'],['blur','◐','Blur'],['erase','🧽','លុប Sub'],['logo','🏷','Logo'],['mq','📢','អក្សររត់'],['set','⚙','កំណត់']];
+ const X=[['cast','🎭',FLOW.cast==='full'?'សំឡេងតួ ✓':'សំឡេងតួ'],['txt','📝','អត្ថបទ'],['sty','🔤','អក្សរខ្មែរ'],['blur','◐','Blur'],['erase','🧽','លុប Sub'],['logo','🏷','Logo'],['mq','📢','អក្សររត់'],['set','⚙','កំណត់']];
  const h=T.map(([i,t,c],k)=>`<button type="button" data-st="${k}" class="${st.done[k]?'ok':''}${k===st.cur?' now':''}"><em>${k+1}</em><i>${i}</i>${t}${c?`<small>${c}</small>`:'<small>&nbsp;</small>'}</button>`).join('')+'<span class="sep"></span>'+X.map(([k,i,t])=>`<button type="button" data-t="${k}"><i>${i}</i>${t}<small>&nbsp;</small></button>`).join('');
  if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}}
 var _uiCT=ui;ui=function(){_uiCT.apply(this,arguments);if(!CT.raf)CT.raf=requestAnimationFrame(()=>{CT.raf=0;ctSync()})};
 {const _rs=renderScrub;renderScrub=function(){_rs.apply(this,arguments);if($('#ctl'))ctDraw()}}
+/* v11.9 🎭 VOICE MATCH: scan the ORIGINAL Chinese voices → find each character (lead man/woman, villain, old man/woman, child …), give each one
+   its own Khmer voice tuned to the actor's pitch and tone colour, and follow how loud each line was said. (It matches the voices; it does not copy a real person's voice.) */
+async function castMatch(quiet){if(!S.subs.length)return toast('① ដាក់វីដេអូ ② អាន Sub ជាមុនសិន');const own=!$('#busy').classList.contains('on');if(own)busy.on('🎭 កំពុងស្កេនសំឡេងតួអង្គពីវីដេអូដើម...',0);
+ try{const prev=S.asr.cast;S.asr.cast='full';try{await autoGender()}finally{S.asr.cast=prev}
+  const sps=[...new Set(S.subs.map(x=>spOf(x)))];let i=0;for(const sp of sps){if(busy.cancel)throw Error('បានបោះបង់');busy.set(`🎭 វិភាគសំឡេង ${sp.name}...`,i++/sps.length);sp.vm='match';sp.prof=await speakerProfile(sp);try{await voiceBase(sp.voice)}catch(e){}}
+  for(const sp of sps){const v=S.subs.filter(x=>spOf(x)===sp&&x.rms>0).map(x=>x.rms).sort((a,b)=>a-b),md=v[v.length>>1]||0;S.subs.forEach(x=>{if(spOf(x)===sp)x.lv=md&&x.rms?+(x.rms/md).toFixed(2):1})}
+  S.castFull=true;MIX.dirty=true;save();try{renderSpeakers()}catch(e){}renderSubs();
+  toast(`🎭 ស្គាល់ ${sps.length} តួ៖ ${sps.map(p=>p.name+' ('+S.subs.filter(x=>spOf(x)===p).length+')').join(' · ')}`,7000)}finally{if(own)busy.off()}}
+async function castSheet(){const on=FLOW.cast==='full';sheet(`<h4>🎭 សំឡេងតាមតួអង្គ</h4><div class="note">ស្កេនសំឡេងចិនដើម → ស្គាល់តួនីមួយៗ (តួឯកប្រុស/ស្រី · តួអាក្រក់ · ចាស់ · ក្មេង) → តួនីមួយៗមានសំឡេងខ្មែរផ្ទាល់ខ្លួន កម្ពស់សំឡេង និងពណ៌សំឡេងប្រហាក់ប្រហែលតួដើម · ស្រែក/ខ្សឹប តាមដើម</div>
+ ${S.castFull?`<div class="note">✓ ${[...new Set(S.subs.map(x=>spOf(x)))].map(p=>p.name).join(' · ')}</div>`:''}
+ <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn r" id="csGo" style="flex:1;font-weight:800">🎭 ${S.castFull?'ស្កេនម្ដងទៀត':'ស្កេន & ប្រើ'}</button>${on?'<button class="btn ghost" id="csOff" style="flex:1">👫 ត្រឡប់ទៅ ប្រុស/ស្រី ធម្មតា</button>':''}</div>`);
+ $('#csGo').onclick=async()=>{closeSheet();FLOW.cast='full';LS.set('flow',FLOW);try{await castMatch()}catch(e){if(!busy.cancel)toast('✕ '+e.message);return}
+  if(S.subs.some(x=>x.buf)&&await ask('🎭 បង្កើតសំឡេងខ្មែរម្ដងទៀតតាមតួ?','បង្កើត')){await genAll()}};
+ if($('#csOff'))$('#csOff').onclick=()=>{closeSheet();FLOW.cast='simple';LS.set('flow',FLOW);S.castFull=false;S.speakers.forEach(p=>{if(p.vm==='match')p.vm='off'});save();castPick('simple');toast('👫 ប្រុស/ស្រី ធម្មតា — ចុច ⑤ ដើម្បីបង្កើតសំឡេងម្ដងទៀត',4000)}}
 setTimeout(()=>{try{ctInit();ctTools()}catch(e){console.warn('ct',e)}},0);setInterval(()=>{try{ctTools();if($('#ctl'))ctDraw()}catch(e){}},900);
 async function autoSubTr(o){o=o||{};if(AUTO_ST||Q.run||!S.clips.length||S.subs.length)return;AUTO_ST=true;try{await sleep(500);
   const prev=S.asr.eng;S.asr.eng='ocr';PRETR.on=!o.noTr&&S.tr.cloud===false&&S.tr.eng!=='gemini';ASR_FAST=!!o.noTr;const ok=await runASR().finally(()=>{PRETR.on=false;ASR_FAST=false});S.asr.eng=prev==='auto'?'ocr':prev;if(!ok||!S.subs.length)return;
@@ -4022,7 +4038,7 @@ function applySize(){const z=(AUTO.cfg&&AUTO.cfg.size)||{};const a=z.aspect||'sr
 async function cleanOut(){S.out.res='src';S.out.fps='src';S.out.fit='fit';if(S.fx){S.fx.preset='none';S.fx.zoom=1;S.fx.bright=1;S.fx.contrast=1;S.fx.sat=1;S.fx.flip=false;S.fx.vignette=false}S.style.show=false;S.box.on=false;if(S.mq)S.mq.on=false;if(S.ov)S.ov.on=false;if(S.logo)S.logo.on=false;S.out.aspect='src';if(S.erase&&S.erase.on){try{await eraseToggle(false)}catch(e){}}save();try{layout();draw()}catch(e){}applySize();try{akChipPaint()}catch(e){}}
 if(!LS.get('flowMig67',false)){LS.set('flowMig67',true);FLOW.orig='mute';AUTO.cfg.orig='mute';LS.set('autoCfg',AUTO.cfg);LS.set('flow',FLOW)}
 function only2(){S.speakers.forEach(p=>{if(p.voice!==PIS&&p.voice!==SRM)p.voice=(p.g==='f'||/ស្រី|female/.test(p.name||''))?SRM:PIS})}
-function castPick(cast){if(S.recap){const nar=S.speakers.find(p=>p.role==='narrator');if(nar){nar.voice=cast==='srm'?SRM:PIS;nar.name=cast==='srm'?'📖 ស្រីមុំ (និទាន)':'📖 ពិសិដ្ឋ (និទាន)'}renderSpeakers();return}
+function castPick(cast){if(cast==='full'&&S.castFull){renderSpeakers();return}if(S.recap){const nar=S.speakers.find(p=>p.role==='narrator');if(nar){nar.voice=cast==='srm'?SRM:PIS;nar.name=cast==='srm'?'📖 ស្រីមុំ (និទាន)':'📖 ពិសិដ្ឋ (និទាន)'}renderSpeakers();return}
  if(cast==='pis'||cast==='srm')castOne(cast,true);else if(S.subs.length&&S.subs.every(s=>s.f0>0))castSimple(true);only2();renderSpeakers()}
 let AGO=false;
 /* v7.4: while the app is working the preview stays a still picture with the progress on it — the work happens out of sight */
