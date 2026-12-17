@@ -21,14 +21,12 @@
   ],
   "must": false
  },
- "app": "12.0",
+ "app": "12.1",
  "page": "web/app-native.html",
  "notes": [
-  "🎬 Render ចុចម្ដងគត់៖ ដាក់វីដេអូ → ជ្រើស 👨 ប្រុស / 👩 ស្រី / 👫 តាមសំឡេងដើម / 🎭 តាមតួ → Render — App អាន Sub ចិន បកប្រែខ្មែរ និយាយ ហើយរក្សាទុកវីដេអូដោយខ្លួនឯង (លែងត្រូវ Copy ទៅ Gemini)",
-  "⚡ Export លឿនបំផុត៖ រក្សារូបវីដេអូដើម (មិន Encode ថ្មី) — រឿងច្រើនម៉ោងក៏លឿន",
-  "🛡 ការពារ Crack ខ្លាំងជាងមុន៖ License ពិនិត្យជាមួយ Server · Key ដែលបិទ ឬប្រើលើសចំនួនឧបករណ៍ លែងប្រើ AI បកប្រែបាន · កូដត្រូវបានបិទបាំង",
-  "📱 App ថ្មី 9.0៖ មិនដំណើរការ បើមានគេកែប្រែ App"
+  "🆓 Render ប្រើសំឡេង Microsoft (ពិសិដ្ឋ / ស្រីមុំ) — No API key ឥតគិតថ្លៃ ដូចមុន (ជាលំនាំដើម)",
+  "🔑 Kiri TTS ប្រើតែពេលអ្នកជ្រើស ហើយមាន API Key"
  ],
- "sig": "2Qfy0KYsyPdL5ZDTolDicz9u+UlZqFTbjCVuXhkZ0pkI0nSgWScJutWQQFiD28KL3eqCFe/qzO1CB+gHtj5Dmw==",
- "sha": "bf05337df76a2451b2628f3229118db0b426455ea267972132d99358d737818f"
+ "sig": "Zg/aQUfu5J/FIEu4X7rB33pmqX5bLuUIvwQg5g/3mC5Fd9doALCegZSwH1SpF/UxT8Jm1S9/MjNo86Au10hrmw==",
+ "sha": "eff0163b1b3150b5bc17a11f6a15b6cdcf2159c59866cdadbe36fe4000a89986"
 }
