@@ -21,12 +21,11 @@
   ],
   "must": false
  },
- "app": "12.1",
+ "app": "12.2",
  "page": "web/app-native.html",
  "notes": [
-  "🆓 Render ប្រើសំឡេង Microsoft (ពិសិដ្ឋ / ស្រីមុំ) — No API key ឥតគិតថ្លៃ ដូចមុន (ជាលំនាំដើម)",
-  "🔑 Kiri TTS ប្រើតែពេលអ្នកជ្រើស ហើយមាន API Key"
+  "🔊 ជួសជុល «មិនទាន់ភ្ជាប់ Server សំឡេង»៖ App ទូរសព្ទ/PC និយាយខ្មែរដោយខ្លួនឯង (Microsoft · No API key) — អាសយដ្ឋាន Server ចាស់ក្នុង ⚙ លែងរារាំងសំឡេង"
  ],
- "sig": "Zg/aQUfu5J/FIEu4X7rB33pmqX5bLuUIvwQg5g/3mC5Fd9doALCegZSwH1SpF/UxT8Jm1S9/MjNo86Au10hrmw==",
- "sha": "eff0163b1b3150b5bc17a11f6a15b6cdcf2159c59866cdadbe36fe4000a89986"
+ "sig": "I95dTw0xNIOE+qhvVA/1eNFVwASHecAIssRY0cXTtoiDsuYWoWnywxWfZNuzp1fFr0i3N36EhcH6xLvw07RIEg==",
+ "sha": "94f1c096023a3c74c6a5cf9855122db8159afd8805f5f08f2b34a6d3a1fdfb27"
 }
